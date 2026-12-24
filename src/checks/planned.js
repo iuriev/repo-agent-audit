@@ -1,11 +1,4 @@
 const PLANNED = {
-  isolation: [
-    ['ISO-01', 1, 'Scripts stop only their own processes'],
-    ['ISO-02', 2, 'Ports are configurable and never change silently'],
-    ['ISO-03', 2, 'A second working tree gets its own database'],
-    ['ISO-04', 2, 'Working trees share no env files, packages or container names'],
-    ['ISO-05', 2, 'Background jobs run only when switched on'],
-  ],
   pipeline: [
     ['PIPE-01', 1, 'The deploy waits for its own checks'],
     ['PIPE-02', 1, 'One command installs the project with exact versions'],

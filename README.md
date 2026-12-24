@@ -5,7 +5,7 @@
 This tool looks at a project and at the machine the agent runs on. It shows the evidence, why it matters and the
 next step. It changes nothing.
 
-> Early version. The 19 security checks work. Isolation, pipeline, delivery and fleet are described in
+> Early version. The 19 security and 5 isolation checks work. Pipeline, delivery and fleet are described in
 > [the specification](docs/spec.md) and are reported as "not checked".
 
 ## Run it
@@ -20,7 +20,7 @@ node repo-agent-audit/src/cli.js path/to/project --machine --github
 | Option | What it adds |
 | --- | --- |
 | (none) | reads only the project folder |
-| `--machine` | your own files outside it: SSH keys, saved sign-ins, shell history, Claude Code settings and session logs |
+| `--machine` | your own files outside it: SSH keys, saved sign-ins, shell history, Claude Code settings and session logs. Also compares the env files of the project's other git working trees |
 | `--github` | with `--machine`: asks the `gh` program what its access allows. The only step that uses the network |
 | `--json` | the result for a program |
 | `--min security=1` | exit code 1 when the proven level is lower |

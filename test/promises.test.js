@@ -52,6 +52,9 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
   git(dirs.root, 'config', 'http.extraheader', `AUTHORIZATION: basic ${s()}`);
   writeFileSync(join(dirs.root, '.env'), `API_KEY=${s()}\n`);
   git(dirs.root, 'commit', '-q', '-am', 'two');
+  git(dirs.root, 'worktree', 'add', '-q', join(dirs.home, 'second'));
+  const shared = `API_KEY=${s()}\nDATABASE_URL=postgres://app:${s()}@db.example.org/app\n${s('github')}_DATABASE_URL=${s()}\n`;
+  for (const dir of [dirs.root, join(dirs.home, 'second')]) writeFileSync(join(dir, '.env'), shared);
 
   renameSync(join(dirs.home, '.claude/projects/any'), join(dirs.home, '.claude/projects', realpathSync(dirs.root).replace(/[^a-zA-Z0-9]/g, '-')));
 
@@ -61,7 +64,7 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
   const output = [toText(result, Infinity), JSON.stringify(result), ...cli.flatMap((run) => [run.stdout, run.stderr])].join('\n');
 
   const found = (id) => result.results.find((r) => r.id === id).found.join('\n');
-  for (const [id, place] of [['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
+  for (const [id, place] of [['ISO-03', 'DATABASE_URL is the same'], ['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
     assert.ok(found(id).includes(place), `${id} did not see the bait in ${place}`);
   }
   for (const secret of secrets) {

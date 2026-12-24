@@ -139,3 +139,11 @@ export function findKeysInFreeText(text, limit = text.length) {
 export function withoutTokens(text) {
   return text.replace(ANY_TOKEN, '(something that looks like a key)');
 }
+
+/** Which wanted names hold the same value in two env files. */
+export function sameValues(first, second, wanted) {
+  const read = (text) => new Map([...text.matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/gm)].filter(([, name, value]) => wanted(name) && value !== '').map(([, name, value]) => [name, value.replace(/^(["'])(.*)\1$/, '$2')]));
+  const [a, b] = [read(first), read(second)];
+  const both = [...a.keys()].filter((name) => b.has(name));
+  return { compared: both.length, same: both.filter((name) => a.get(name) === b.get(name)).map(safeKeyName) };
+}

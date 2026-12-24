@@ -96,9 +96,14 @@ S: scanner. M: scanner with `--machine`. G: scanner with `--github`. Q: question
 | --- | --- | --- | --- |
 | ISO-01 | a script stops processes by name, or by port without checking whose they are | S | 1 |
 | ISO-02 | addresses and ports are written into the code, or a busy port changes silently | S | 2 |
-| ISO-03 | a second working tree shares the first one's database | S+Q | 2 |
-| ISO-04 | working trees share env files, packages, or a fixed container name | S | 2 |
+| ISO-03 | a second working tree shares the first one's database | S+M+Q | 2 |
+| ISO-04 | working trees share env files, packages, or a fixed container name | S+M | 2 |
 | ISO-05 | background jobs run unless somebody switches them off | S+Q | 2 |
+
+A script that prepares working trees is not proof that each gets its own database, so ISO-03 passes only after two
+real trees were compared (`--machine`). Values are compared in memory, only the variable names are shown.
+Files that git ignores are left out, except env files and the local Claude Code settings: sandboxes and build
+output are copies of the project. ISO-01 cannot see a command an agent types by itself.
 
 ### Pipeline
 

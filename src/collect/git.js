@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { findFilledKeys, secretKind } from './secrets.js';
 
 const MAX_BLOBS = 400;
@@ -36,6 +36,26 @@ function configKeys(root) {
     const header = /^\s*authorization:\s*(.*)$/i.exec(value);
     const found = header ? secretKind(header[1], 'authorization') : secretKind(value) ?? (/^https?:/.test(key.split('.').slice(1).join('.')) ? secretKind(key) : null);
     return found ? [{ file: '.git/config', name: `${name}: ${found}` }] : [];
+  });
+}
+
+/** Files that belong to the project: tracked, or new and not ignored. Null outside a repository. */
+export function ownFiles(root) {
+  if (!insideRepository(root)) return null;
+  return new Set(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0'));
+}
+
+/** The folders of all working trees, the main one first. A folder counts only when it points back here. */
+export function worktrees(root) {
+  if (!insideRepository(root)) return [];
+  const common = realpathSync(resolve(root, git(root, ['rev-parse', '--git-common-dir']).trim()));
+  const paths = git(root, ['worktree', 'list', '--porcelain', '-z']).split('\0').filter((line) => line.startsWith('worktree ')).map((line) => line.slice(9));
+  return paths.filter((path, i) => {
+    try {
+      return i === 0 || readFileSync(join(path, '.git'), 'utf8').startsWith(`gitdir: ${common}/worktrees/`);
+    } catch {
+      return false;
+    }
   });
 }
 

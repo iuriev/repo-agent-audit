@@ -1,11 +1,8 @@
 // Every check takes facts and gives { status, found, note }. Facts hold names and places, never values.
 
+import { at, fail, none, pass, unknown } from './results.js';
+
 const NEEDS_MACHINE = 'Run again with --machine to look at your own files outside the project.';
-const pass = (note) => ({ status: 'pass', found: [], note });
-const fail = (found, note) => ({ status: 'fail', found, note });
-const unknown = (note, found = []) => ({ status: 'not checked', found, note });
-const none = (note) => ({ status: 'not applicable', found: [], note });
-const at = ({ file, line }) => (line ? `${file}:${line}` : file);
 const inSettings = (settings, line) => at({ file: settings.label, line });
 const ask = (question) => () => unknown(`Only you know: ${question}`);
 

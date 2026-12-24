@@ -14,6 +14,11 @@ export class Project {
   }
 
   walk() {
+    this.walked ??= this.#walk();
+    return this.walked;
+  }
+
+  #walk() {
     const files = [];
     const notes = { tooLarge: 0, unreadable: 0, truncated: false };
     const queue = [this.root];
