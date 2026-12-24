@@ -1,5 +1,5 @@
 import { isolation } from './checks/isolation.js';
-import { planned } from './checks/planned.js';
+import { rest } from './checks/pipeline.js';
 import { security } from './checks/security.js';
 import { collectClaude } from './collect/claude.js';
 import { Project } from './collect/files.js';
@@ -7,7 +7,9 @@ import { collectGit } from './collect/git.js';
 import { collectGitHub } from './collect/github.js';
 import { collectIsolation } from './collect/isolation.js';
 import { collectMachine } from './collect/machine.js';
+import { collectPipeline } from './collect/pipeline.js';
 import { collectProject } from './collect/project.js';
+import { collectProtection } from './collect/protection.js';
 import { withoutTokens } from './collect/secrets.js';
 import { levelsOf } from './levels.js';
 import { printable } from './printable.js';
@@ -49,10 +51,13 @@ export function audit({ root, home, machine = false, github = false }) {
     git: () => collectGit(project.root),
     claude: () => collectClaude(project, machine ? home : null),
     isolation: () => collectIsolation(project, machine),
+    pipeline: () => collectPipeline(project, machine ? home : null),
+    protection: () => (machine && github ? collectProtection(project.root, home, facts.pipeline.branches) : null),
+    looked: () => ({ machine, github: machine && github }),
     machine: () => (machine ? collectMachine(home, project.root) : null),
     github: () => (machine && github ? collectGitHub(home) : null),
   });
-  const results = [...security, ...isolation, ...planned].map(({ run, ...check }) => {
+  const results = [...security, ...isolation, ...rest].map(({ run, ...check }) => {
     let result;
     try {
       result = run(facts);

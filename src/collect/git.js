@@ -8,7 +8,7 @@ export const isEnvFile = (path) => /(?:^|\/)(?:\.env(?:\.[^/]+)?|[^/]+\.env)$/.t
 
 // A repository can name programs for git to run (a file monitor, a signature checker, a pager), so
 // every such setting is overridden, and nothing is fetched.
-function git(root, args) {
+export function git(root, args) {
   const result = spawnSync(
     'git',
     ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false', '-c', 'protocol.allow=never', ...args],

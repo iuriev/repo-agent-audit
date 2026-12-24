@@ -115,6 +115,12 @@ output are copies of the project. ISO-01 cannot see a command an agent types by 
 | PIPE-04 | a workflow gives secrets to foreign code: event text in a script, a foreign branch checked out, an action without a fixed commit, no `permissions` | S | 2 |
 | PIPE-05 | the agent's access can change workflows, hooks or test settings | S+G+Q | 2 |
 
+PIPE-01 follows `needs`, package scripts, shell files and the Dockerfile. A check counts only when the deploy job
+waits for it and its failure is not ignored; a command it cannot look into (`make`, a foreign workflow) makes the
+answer "not checked". Actions made by GitHub itself are not foreign code, and an action is fixed by a commit or by
+`.github/workflows/actions.lock` (docs.github.com, 2026-12-24). Only GitHub Actions is read.
+A step with its own condition may be skipped while the job stays green, so its checks are "not checked".
+
 ### Delivery
 
 | ID | Fails when | How | Level |
@@ -127,7 +133,7 @@ output are copies of the project. ISO-01 cannot see a command an agent types by 
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
-| FLEET-01 | an unattended run trusts the project's settings, or has no limit of time and turns | S+M | 1 |
+| FLEET-01 | an unattended run has no limit of time and of turns or money, or reads the settings of a stranger's branch | S+M+Q | 1 |
 | FLEET-02 | the agent has no instructions in the repository | S | 1 |
 | FLEET-03 | the guards live only in personal settings, which a cloud agent does not read | S+M | 2 |
 

@@ -30,6 +30,10 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
       [`notes/${s('github')}.env`]: `API_KEY=${s()}\n`,
       'package.json': `{ "scripts": ${s()}`,
       'package-lock.json': `{ ${s()}`,
+      '.github/workflows/deploy.yml': `name: ${s()}\non:\n  push:\n    branches: ['${s()}']\njobs:\n  deploy:\n    name: ${s()}\n    env:\n      KEY: ${s()}\n    steps:\n      - uses: x/${s('github')}@v1\n      - run: deploy --token ${s()} && scp a b:c\n`,
+      '.github/workflows/broken.yml': `jobs: &${s()}\n  a: ${s()}\n`,
+      'night.sh': `API_TOKEN=${s()} claude -p "${s()}"\n`,
+      'web/package.json': { scripts: { [`deploy-${s('github')}`]: `ssh ${s()}@host` }, dependencies: { a: '1' } },
     },
     home: {
       '.zshrc': `export SERVICE_TOKEN=${s()}\nexport OTHER="${s('stripe')}"\n`,
@@ -64,7 +68,7 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
   const output = [toText(result, Infinity), JSON.stringify(result), ...cli.flatMap((run) => [run.stdout, run.stderr])].join('\n');
 
   const found = (id) => result.results.find((r) => r.id === id).found.join('\n');
-  for (const [id, place] of [['ISO-03', 'DATABASE_URL is the same'], ['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
+  for (const [id, place] of [['PIPE-01', 'deploy.yml'], ['PIPE-04', 'is not fixed'], ['FLEET-01', 'night.sh'], ['ISO-03', 'DATABASE_URL is the same'], ['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
     assert.ok(found(id).includes(place), `${id} did not see the bait in ${place}`);
   }
   for (const secret of secrets) {

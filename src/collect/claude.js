@@ -46,6 +46,7 @@ function readSettings(label, text, readScript) {
     broadRules: rules.filter((r) => r.list === 'allow').map(({ rule }) => ({ program: broadProgram(rule), line: lineOf(text, rule) })).filter((r) => r.program),
     secretRules: rules.map(({ rule }) => ({ kind: secretKind(rule), line: lineOf(text, rule) })).filter((r) => r.kind),
     secretEnv: Object.entries(settings.env ?? {}).filter(([name, value]) => secretKind(String(value), name)).map(([name]) => safeKeyName(name)),
+    deny: rules.filter((r) => r.list === 'deny').map(({ rule }) => ({ rule, line: lineOf(text, rule) })),
     hooks,
     sandbox: settings.sandbox ?? null,
     approvesEveryServer: settings.enableAllProjectMcpServers === true,

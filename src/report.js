@@ -5,14 +5,13 @@ export function toText({ levels, results, looked }, shown = 12) {
   const lines = ['What an AI agent could break here', ''];
   for (const direction of DIRECTIONS) {
     const { proven, possible } = levels[direction];
-    const assessed = results.some((r) => r.direction === direction && !r.planned);
-    lines.push(`  ${direction.padEnd(10)} ${assessed ? `proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})` : 'not checked in this version'}`);
+    lines.push(`  ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})`);
   }
   const list = (items) => {
     for (const item of items.slice(0, shown)) lines.push(`      ${item}`);
     if (items.length > shown) lines.push(`      and ${items.length - shown} more, see --json`);
   };
-  const by = (status) => results.filter((r) => r.status === status && !r.planned).sort((a, b) => a.level - b.level);
+  const by = (status) => results.filter((r) => r.status === status).sort((a, b) => a.level - b.level);
 
   const failed = by('fail');
   lines.push('', `FAILED: ${failed.length}`);
