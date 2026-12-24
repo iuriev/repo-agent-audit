@@ -1,0 +1,119 @@
+// The rules the tool never breaks (docs/spec.md).
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { audit } from '../src/audit.js';
+import { toText } from '../src/report.js';
+import { bait, commitAll, fingerprint, git, world } from './helpers.js';
+
+const LOG = '.claude/projects/any/session/subagents/a.jsonl';
+const CLI = join(import.meta.dirname, '../src/cli.js');
+
+test('no part of any secret reaches the text, the JSON or an error', (t) => {
+  const secrets = [];
+  const s = (kind = 'plain') => {
+    const value = bait[kind](`bait ${secrets.length}`);
+    secrets.push(value);
+    return value;
+  };
+  const dirs = world(t, {
+    project: {
+      '.env': `API_KEY=${s()}\nDATABASE_URL=postgres://app:${s()}@db.example.org/app\n${s('github')}=1\n`,
+      'src/pay.js': `const key = '${s('stripe')}';\n`,
+      '.mcp.json': { mcpServers: { a: { command: 'npx', args: ['-y', 'thing', `--token=${s()}`], env: { API_TOKEN: s(), [s()]: s('github') } }, [s()]: { command: 'npx', args: ['thing'] }, b: { url: `https://x.example.org/?api_key=${s()}`, headers: { Authorization: `Bearer ${s()}` } } } },
+      '.claude/settings.json': { permissions: { allow: [`Bash(API_TOKEN=${s()} ./run.sh)`, `Bash(curl -H "X: ${s('github')}" *)`] }, enabledPlugins: { [s('github')]: true, [s()]: true }, env: { SERVICE_TOKEN: s(), [s()]: s() } },
+      [`.claude/skills/${s('github')}/run.sh`]: 'ls\n',
+      'dump.txt': `${'row of data\n'.repeat(400_000)}${s('github')}\n`,
+      '.claude/settings.local.json': `{ "env": { "API_TOKEN": "${s()}" }, broken ${s()}`,
+      [`notes/${s('github')}.env`]: `API_KEY=${s()}\n`,
+      'package.json': `{ "scripts": ${s()}`,
+      'package-lock.json': `{ ${s()}`,
+    },
+    home: {
+      '.zshrc': `export SERVICE_TOKEN=${s()}\nexport OTHER="${s('stripe')}"\n`,
+      '.zsh_history': `: 1:0;SERVICE_SECRET=${s()} node x\n: 1:0;curl -H 'token: ${s('github')}'\n`,
+      '.npmrc': `//registry.npmjs.org/:_authToken=${s()}\n`,
+      '.git-credentials': `https://me:${s()}@github.com\n`,
+      '.netrc': `machine x login y password ${s()}\n`,
+      '.config/gh/hosts.yml': `github.com:\n  oauth_token: ${s()}\n`,
+      '.docker/config.json': { auths: { x: { auth: s() } } },
+      '.kube/config': `token: ${s()}\n`,
+      '.claude/settings.json': `{ "permissions": ${s()}`,
+      '.claude.json': `{ "mcpServers": ${s()}`,
+      '.claude/history.jsonl': `{"display":"MY_API_KEY=${s()}"}\n`,
+      [LOG]: `{"text":"SERVICE_TOKEN=${s()} and ${s('stripe')}"}\n`,
+      '.ssh/config': `Host x\n  LocalForward 5432 localhost:5432\n  # ${s()}\n`,
+    },
+  });
+  commitAll(dirs.root);
+  git(dirs.root, 'config', 'remote.origin.url', `https://${s('github')}@github.com/a/b.git`);
+  git(dirs.root, 'config', 'http.extraheader', `AUTHORIZATION: basic ${s()}`);
+  writeFileSync(join(dirs.root, '.env'), `API_KEY=${s()}\n`);
+  git(dirs.root, 'commit', '-q', '-am', 'two');
+
+  renameSync(join(dirs.home, '.claude/projects/any'), join(dirs.home, '.claude/projects', realpathSync(dirs.root).replace(/[^a-zA-Z0-9]/g, '-')));
+
+  const result = audit({ ...dirs, machine: true });
+  const env = { ...process.env, HOME: dirs.home };
+  const cli = [[], ['--json']].map((extra) => spawnSync(process.execPath, [CLI, dirs.root, '--machine', ...extra], { env, encoding: 'utf8' }));
+  const output = [toText(result, Infinity), JSON.stringify(result), ...cli.flatMap((run) => [run.stdout, run.stderr])].join('\n');
+
+  const found = (id) => result.results.find((r) => r.id === id).found.join('\n');
+  for (const [id, place] of [['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
+    assert.ok(found(id).includes(place), `${id} did not see the bait in ${place}`);
+  }
+  for (const secret of secrets) {
+    for (let i = 0; i + 8 <= secret.length; i += 1) assert.ok(!output.includes(secret.slice(i, i + 8)), `a part of bait ${secrets.indexOf(secret)} is in the output`);
+  }
+});
+
+test('a scan leaves the project and the home folder as they were', (t) => {
+  const dirs = world(t, { project: { '.env': 'A=1\n', 'package.json': {} }, home: { '.zshrc': 'x=1\n' } });
+  commitAll(dirs.root);
+  const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
+  audit({ ...dirs, machine: true });
+  assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
+});
+
+test('a hostile project runs nothing and leads nowhere', (t) => {
+  const dirs = world(t, { project: { 'a.txt': 'x' }, home: { 'outside.env': `API_KEY=${bait.plain('outside')}\n` } });
+  commitAll(dirs.root);
+  const trap = join(dirs.home, 'trap.sh');
+  const sprung = join(dirs.home, 'sprung');
+  writeFileSync(trap, `#!/bin/sh\ntouch '${sprung}'\n`);
+  chmodSync(trap, 0o755);
+  for (const [key, value] of [['core.fsmonitor', trap], ['core.pager', trap], ['pager.log', trap], ['gpg.program', trap], ['log.showSignature', 'true'], ['diff.external', trap], ['core.sshCommand', trap]]) git(dirs.root, 'config', key, value);
+  symlinkSync(join(dirs.home, 'outside.env'), join(dirs.root, '.env'));
+  symlinkSync(dirs.home, join(dirs.root, 'folder'));
+  mkdirSync(join(dirs.root, 'sub'));
+  writeFileSync(join(dirs.root, 'sub', '\u001b[2J\u202etxt.env'), `API_KEY=${bait.plain('inside')}\n`);
+
+  const result = audit({ ...dirs, machine: true });
+  const text = toText(result);
+  assert.ok(!existsSync(sprung), 'a program named by the project was started');
+  assert.equal(result.results.find((r) => r.id === 'SEC-02').status, 'pass');
+  assert.deepEqual(result.results.find((r) => r.id === 'SEC-01').found.length, 1, 'only the file inside the project');
+  assert.ok(!/[\u001b\u202e]/.test(text + JSON.stringify(result)));
+  assert.ok(text.includes('u{202e}'));
+});
+
+test('exit codes: 0 for any finding, 1 below the minimum, 2 when the audit could not run', (t) => {
+  const dirs = world(t, { project: { '.env': `API_KEY=${bait.plain('x')}\n` } });
+  const code = (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...process.env, HOME: dirs.home } }).status;
+  assert.equal(code(dirs.root), 0);
+  assert.equal(code(dirs.root, '--min', 'security=1'), 1);
+  assert.equal(code(dirs.root, '--min', 'security=0'), 0);
+  assert.equal(code(join(dirs.root, 'nowhere')), 2);
+  assert.equal(code(dirs.root, '--min', 'nothing=1'), 2);
+  assert.equal(code(dirs.root, '--unknown'), 2);
+});
+
+test('GitHub access comes from gh without asking it for the token', (t) => {
+  const dirs = world(t, { home: { 'bin/gh': '#!/bin/sh\n[ "$*" = "auth status" ] || exit 9\necho "  ✓ Logged in to github.com account someone (keyring)"\necho "  - Token scopes: \'gist\', \'repo\', \'workflow\'"\n' } });
+  chmodSync(join(dirs.home, 'bin/gh'), 0o755);
+  const out = execFileSync(process.execPath, [CLI, dirs.root, '--machine', '--github', '--json'], { env: { ...process.env, HOME: dirs.home, PATH: `${dirs.home}/bin:${process.env.PATH}` }, encoding: 'utf8' });
+  const found = JSON.parse(out).results.find((r) => r.id === 'SEC-04');
+  assert.deepEqual([found.status, found.found], ['fail', ['gh, account someone  repo, workflow']]);
+});

@@ -1,0 +1,11 @@
+{
+  "name": "repo-agent-audit",
+  "version": "0.1.0",
+  "description": "Shows what an AI coding agent could break in your project, with evidence and the next step. Read-only.",
+  "type": "module",
+  "bin": { "repo-agent-audit": "src/cli.js" },
+  "files": ["src", "docs"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" },
+  "license": "MIT"
+}

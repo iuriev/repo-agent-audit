@@ -1,0 +1,69 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { findFilledKeys, secretKind } from './secrets.js';
+
+const MAX_BLOBS = 400;
+export const isEnvFile = (path) => /(?:^|\/)(?:\.env(?:\.[^/]+)?|[^/]+\.env)$/.test(path);
+
+// A repository can name programs for git to run (a file monitor, a signature checker, a pager), so
+// every such setting is overridden, and nothing is fetched.
+function git(root, args) {
+  const result = spawnSync(
+    'git',
+    ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false', '-c', 'protocol.allow=never', ...args],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 200_000_000,
+      timeout: 60_000,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_EXTERNAL_DIFF: '' },
+    },
+  );
+  if (result.error || result.status !== 0) throw Object.assign(new Error('git failed'), { code: 'GIT_FAILED' });
+  return result.stdout;
+}
+
+function insideRepository(dir) {
+  return existsSync(join(dir, '.git')) || (dirname(dir) !== dir && insideRepository(dirname(dir)));
+}
+
+/** Sign-ins written into the repository's own settings: an address with a token, a header. */
+function configKeys(root) {
+  return git(root, ['config', '--local', '--no-includes', '--list', '-z']).split('\0').flatMap((entry) => {
+    const [key, value = ''] = entry.split(/\n([\s\S]*)/);
+    const name = key.split('.').at(-1);
+    const header = /^\s*authorization:\s*(.*)$/i.exec(value);
+    const found = header ? secretKind(header[1], 'authorization') : secretKind(value) ?? (/^https?:/.test(key.split('.').slice(1).join('.')) ? secretKind(key) : null);
+    return found ? [{ file: '.git/config', name: `${name}: ${found}` }] : [];
+  });
+}
+
+export function collectGit(root) {
+  if (!insideRepository(root)) return { repository: false, configKeys: [] };
+  // A repository that git refuses to open is not the same as no repository: this one throws.
+  git(root, ['rev-parse', '--git-dir']);
+  const tracked = new Set(git(root, ['ls-files', '-z', '--full-name']).split('\0').filter(isEnvFile));
+  const shallow = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
+  const blobs = new Map();
+  let hasCommits = true;
+  try {
+    git(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+  } catch {
+    hasCommits = false;
+  }
+  if (hasCommits) {
+    const log = git(root, ['log', '--all', '--format=', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-m', '-z', '--', ':(top,glob)**/.env*', ':(top,glob)**/*.env']).split('\0');
+    for (let i = 0; i + 1 < log.length; i += 2) {
+      const hash = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [AM]/.exec(log[i].trim())?.[1];
+      if (hash && isEnvFile(log[i + 1])) blobs.set(hash, log[i + 1]);
+    }
+  }
+  const history = new Map();
+  for (const [hash, path] of [...blobs].slice(0, MAX_BLOBS)) {
+    for (const { name } of findFilledKeys(git(root, ['cat-file', 'blob', hash]))) {
+      history.set(`${path}\0${name}`, { file: path, name, stillTracked: tracked.has(path) });
+    }
+  }
+  return { repository: true, configKeys: configKeys(root), shallow, incomplete: blobs.size > MAX_BLOBS, keys: [...history.values()] };
+}
