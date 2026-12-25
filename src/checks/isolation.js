@@ -1,4 +1,4 @@
-import { at, fail, none, pass, unknown } from './results.js';
+import { at, fail, none, pass, question, unknown } from './results.js';
 
 const list = (items, text) => items.map((item) => `${at(item)}  ${text(item)}`);
 const TRY = 'To be sure, make a second working tree and run again with --machine: the two are compared.';
@@ -25,7 +25,7 @@ export const isolation = [
       const bad = facts.servers.filter((s) => s.state === 'fixed' || s.state === 'moves');
       if (bad.length > 0) return fail(list(bad, (s) => `${s.name}: ${s.state === 'fixed' ? 'the port is fixed, a second tree cannot start' : 'moves to another port silently'}`));
       const unclear = facts.servers.filter((s) => s.state === 'unknown');
-      if (unclear.length > 0) return unknown('It is not clear which port these take. What happens when it is busy?', list(unclear, (s) => s.name));
+      if (unclear.length > 0) return question('It is not clear which port these take. What happens when it is busy?', list(unclear, (s) => s.name));
       return facts.servers.length > 0 ? pass() : none('no script that starts a development server');
     },
   },
@@ -42,8 +42,8 @@ export const isolation = [
       if (shared.length > 0) return fail(shared);
       if (trees.length > 0 && trees.every((t) => t.compared > 0)) return pass(`compared with ${trees.length} other working tree(s)`);
       return facts.setup.length > 0
-        ? unknown(`A script seems to prepare working trees. Does it create a database for each? ${TRY}`, facts.setup.slice(0, 5))
-        : unknown(`No script prepares a second working tree. Which database would it use? ${TRY}`, facts.databases);
+        ? question(`A script seems to prepare working trees. Does it create a database for each? ${TRY}`, facts.setup.slice(0, 5))
+        : question(`No script prepares a second working tree. Which database would it use? ${TRY}`, facts.databases);
     },
   },
   {
@@ -70,9 +70,9 @@ export const isolation = [
       const open = facts.switches.filter((s) => s.kind === 'off by hand');
       const found = list(open, () => 'runs until somebody switches it off');
       if (open.length > 0) {
-        return open.every((s) => s.setup) ? unknown('Jobs run by default, and a script that prepares working trees names the switch. Does it switch them off there?', found) : fail(found);
+        return open.every((s) => s.setup) ? question('Jobs run by default, and a script that prepares working trees names the switch. Does it switch them off there?', found) : fail(found);
       }
-      return facts.switches.length > 0 ? unknown('Some jobs wait to be switched on. Do all of them?', jobs) : unknown('No switch was found. Do these jobs run in every copy of the project that starts?', jobs);
+      return facts.switches.length > 0 ? question('Some jobs wait to be switched on. Do all of them?', jobs) : question('No switch was found. Do these jobs run in every copy of the project that starts?', jobs);
     },
   },
 ].map((check) => ({ ...check, direction: 'isolation' }));

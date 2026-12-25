@@ -24,6 +24,15 @@ export function git(root, args) {
   return result.stdout;
 }
 
+/** Commits that git has already fetched and this folder does not hold yet. What they mend would still be shown as broken. */
+export function commitsBehind(root) {
+  try {
+    return Number(git(root, ['rev-list', '--count', 'HEAD..@{upstream}']).trim());
+  } catch {
+    return 0;
+  }
+}
+
 function insideRepository(dir) {
   return existsSync(join(dir, '.git')) || (dirname(dir) !== dir && insideRepository(dirname(dir)));
 }

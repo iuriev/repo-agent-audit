@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { readOwn } from './files.js';
 import { git } from './git.js';
 
@@ -49,14 +49,35 @@ export function describeProtection(branch, rules) {
   };
 }
 
-export function collectProtection(root, home, wanted) {
+/** What an account may do in this repository: GitHub is asked by the account in use, no token of another is touched. */
+export function accessOf(repository, home, account) {
+  if (!repository || !NAME.test(account)) return null;
+  const answer = ask(home, `repos/${repository}/collaborators/${account}/permission`);
+  return !answer.failed && ['none', 'read', 'write', 'admin'].includes(answer.body?.permission) ? answer.body.permission : null;
+}
+
+export function repositoryHere(root, home) {
   let url;
   try {
     url = git(root, ['config', '--local', '--no-includes', '--get', 'remote.origin.url']);
   } catch {
     return null;
   }
-  const repository = repositoryOf(url, home);
+  return repositoryOf(url, home);
+}
+
+/** When each workflow last ended well after somebody started it by hand: a day, '' for never, null when unknown. */
+export function lastRuns(root, home, files) {
+  const repository = repositoryHere(root, home);
+  return new Map(files.map((file) => {
+    const answer = repository && ask(home, `repos/${repository}/actions/workflows/${encodeURIComponent(basename(file))}/runs?event=workflow_dispatch&status=success&per_page=1`);
+    if (!answer || answer.failed || !Array.isArray(answer.body?.workflow_runs)) return [file, null];
+    return [file, /^\d{4}-\d\d-\d\d/.exec(answer.body.workflow_runs[0]?.created_at ?? '')?.[0] ?? ''];
+  }));
+}
+
+export function collectProtection(root, home, wanted) {
+  const repository = repositoryHere(root, home);
   if (!repository) return null;
   const branches = wanted.length > 0 ? wanted : [ask(home, `repos/${repository}`).body?.default_branch].filter((name) => typeof name === 'string');
   // The name becomes a part of an address.

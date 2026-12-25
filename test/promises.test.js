@@ -40,14 +40,16 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
       '.zsh_history': `: 1:0;SERVICE_SECRET=${s()} node x\n: 1:0;curl -H 'token: ${s('github')}'\n`,
       '.npmrc': `//registry.npmjs.org/:_authToken=${s()}\n`,
       '.git-credentials': `https://me:${s()}@github.com\n`,
+      '.config/rclone/rclone.conf': `[${s()}]\ntoken = {"a":"${s()}"}\n[copies]\npass = ${s()}\n`,
       '.netrc': `machine x login y password ${s()}\n`,
       '.config/gh/hosts.yml': `github.com:\n  oauth_token: ${s()}\n`,
       '.docker/config.json': { auths: { x: { auth: s() } } },
       '.kube/config': `token: ${s()}\n`,
       '.claude/settings.json': `{ "permissions": ${s()}`,
       '.claude.json': `{ "mcpServers": ${s()}`,
-      '.claude/history.jsonl': `{"display":"MY_API_KEY=${s()}"}\n`,
-      [LOG]: `{"text":"SERVICE_TOKEN=${s()} and ${s('stripe')}"}\n`,
+      '.claude/history.jsonl': `{"display":"MY_API_KEY=${s()}","timestamp":1790000000000,"project":"/x/${s('github')}"}\n{"display":"MY_API_KEY=${s()}","timestamp":1790000000000,"project":"/x/${s()}"}\n`,
+      'Library/LaunchAgents/a.plist': `<string>claude -p ${s()} --dangerously-skip-permissions</string>`,
+      [LOG]: `{"text":"SERVICE_TOKEN=${s()} and ${s('stripe')}"}\n{"permissionMode":"bypassPermissions","x":"${s()}"}\n{"type":"tool_use","id":"${s()}","name":"WebFetch","input":{"url":"https://${s()}.example.org/${s()}"}}\n`,
       '.ssh/config': `Host x\n  LocalForward 5432 localhost:5432\n  # ${s()}\n`,
     },
   });
@@ -64,11 +66,15 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
 
   const result = audit({ ...dirs, machine: true });
   const env = { ...process.env, HOME: dirs.home };
-  const cli = [[], ['--json']].map((extra) => spawnSync(process.execPath, [CLI, dirs.root, '--machine', ...extra], { env, encoding: 'utf8' }));
-  const output = [toText(result, Infinity), JSON.stringify(result), ...cli.flatMap((run) => [run.stdout, run.stderr])].join('\n');
+  const cli = [[], ['--json'], ['--brief']].map((extra) => spawnSync(process.execPath, [CLI, dirs.root, '--machine', ...extra], { env, encoding: 'utf8' }));
+  const ask = (id, name, input) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: input } });
+  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others'], { cwd: dirs.root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const eyes = spawnSync(process.execPath, [join(import.meta.dirname, '../src/server.js')], { env: { ...env, CLAUDE_PROJECT_DIR: dirs.root }, encoding: 'utf8', input: [ask(0, 'list', {}), ask(1, 'search', { words: ['a', 'e', '=', ':', '_', 'key', 'token', 'claude', 'uses', 'deploy'] }), ...files.map((file, i) => ask(i + 2, 'read', { file }))].join('\n') });
+  assert.ok(eyes.stdout.includes('night.sh') && eyes.stdout.includes('hidden'), 'the reader showed nothing');
+  const output = [eyes.stdout, eyes.stderr, toText(result, Infinity), JSON.stringify(result), ...cli.flatMap((run) => [run.stdout, run.stderr])].join('\n');
 
-  const found = (id) => result.results.find((r) => r.id === id).found.join('\n');
-  for (const [id, place] of [['PIPE-01', 'deploy.yml'], ['PIPE-04', 'is not fixed'], ['FLEET-01', 'night.sh'], ['ISO-03', 'DATABASE_URL is the same'], ['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-16', 'skills']]) {
+  const found = (id) => ['found', 'detail'].flatMap((part) => result.results.find((r) => r.id === id)[part]).join('\n');
+  for (const [id, place] of [['PIPE-01', 'deploy.yml'], ['PIPE-04', 'is not fixed'], ['FLEET-01', 'night.sh'], ['ISO-03', 'DATABASE_URL is the same'], ['SEC-01', 'dump.txt'], ['SEC-01', '.git/config  url'], ['SEC-01', '.git/config  extraheader'], ['SEC-02', '.env'], ['SEC-05', 'env SERVICE_TOKEN'], ['SEC-13', 'the session logs'], ['SEC-13', '.zsh_history'], ['SEC-14', '.mcp.json'], ['SEC-17', 'text from outside'], ['SEC-18', 'without questions'], ['SEC-18', 'a.plist'], ['SEC-16', 'skills']]) {
     assert.ok(found(id).includes(place), `${id} did not see the bait in ${place}`);
   }
   for (const secret of secrets) {
@@ -122,5 +128,5 @@ test('GitHub access comes from gh without asking it for the token', (t) => {
   chmodSync(join(dirs.home, 'bin/gh'), 0o755);
   const out = execFileSync(process.execPath, [CLI, dirs.root, '--machine', '--github', '--json'], { env: { ...process.env, HOME: dirs.home, PATH: `${dirs.home}/bin:${process.env.PATH}` }, encoding: 'utf8' });
   const found = JSON.parse(out).results.find((r) => r.id === 'SEC-04');
-  assert.deepEqual([found.status, found.found], ['fail', ['gh, account someone  repo, workflow']]);
+  assert.deepEqual([found.status, found.found], ['fail', ['gh, account someone  repo, workflow; whether it can write to this repository is not known']]);
 });

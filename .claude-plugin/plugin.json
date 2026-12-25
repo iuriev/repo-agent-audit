@@ -1,0 +1,7 @@
+{
+  "name": "repo-agent-audit",
+  "description": "Shows what an AI coding agent could break in your project, and explains what to do first. Changes nothing in the project.",
+  "author": { "name": "iuriev" },
+  "homepage": "https://github.com/iuriev/repo-agent-audit",
+  "license": "MIT"
+}

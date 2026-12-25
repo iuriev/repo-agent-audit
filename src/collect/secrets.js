@@ -1,4 +1,5 @@
-// The only module that looks at values. Everything it returns is a name, a kind or a line number.
+// The only module that looks at values. Everything it returns is a name, a kind or a line number, with one exception:
+// valuesToTry.
 
 const TOKENS = [
   ['a private key', String.raw`-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----(?:\\n|\\r|\s)+[A-Za-z0-9+/=]{40,}`],
@@ -120,12 +121,24 @@ const ASSIGNMENT = /\b([A-Z][A-Z0-9_]{2,60})\\?["']?\s*[=:]\s*\\?["']?([A-Za-z0-
 // `DISMISSED_KEY = 'banner-dismissed-v2'` names a storage slot, not a secret.
 const looksLikeSlot = (name, value) => !/(?:API|PRIVATE|ACCESS|SECRET|SIGNING|ENCRYPTION|MASTER|AUTH)_KEY/.test(name) && /_KEY$/.test(name) && /^[a-z]+(?:[-_.][a-z0-9]{1,15})+$/i.test(value);
 
+/** The name of an AWS key opens nothing alone. It counts when something that looks like its secret is near. */
+const nearAwsSecret = (text, index) => (text.slice(Math.max(0, index - 400), index + 400).match(/(?<![A-Za-z0-9/+=])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])/g) ?? []).some((word) => /[A-Z]/.test(word) && /[a-z]/.test(word) && /\d/.test(word));
+
+/** The only place where values leave this module: for src/try.js, which asks their providers. */
+export function valuesToTry(text, kinds) {
+  return [...text.matchAll(ANY_TOKEN)].flatMap((match) => {
+    const name = TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0];
+    return kinds.includes(name) && !PLACEHOLDER.test(match[0]) && new Set(match[0]).size >= 8 ? [{ name, value: match[0] }] : [];
+  });
+}
+
 /** Free text such as a shell history or a session log, where most look-alikes are code. Returns names only. */
 export function findKeysInFreeText(text, limit = text.length) {
   const names = [];
   for (const match of text.matchAll(ANY_TOKEN)) {
     if (match.index >= limit || PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8) continue;
-    names.push(TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0]);
+    const name = TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0];
+    if (name !== 'an AWS access key' || nearAwsSecret(text, match.index)) names.push(name);
   }
   for (const match of text.matchAll(ASSIGNMENT)) {
     const [, name, value] = match;
@@ -133,6 +146,29 @@ export function findKeysInFreeText(text, limit = text.length) {
     if (/\d/.test(value) && /[A-Za-z]/.test(value) && entropy(value) >= 3.5) names.push(safeKeyName(name));
   }
   return names;
+}
+
+const CODE = /^[A-Za-z_$][\w$]*(?:\??\.[\w$]+)+[;,)\]]*$|[([{]/;
+
+/** For a line that an agent is going to read: rather hide one too many. */
+export function mayHoldKey(line) {
+  if (findTokens(line).length > 0 || findFilledKeys(line).length > 0 || secretKind(line) !== null) return true;
+  for (const [, name, value] of line.matchAll(/([A-Za-z_][\w-]*)["'`]?\s*(?::|=>?)\s*["'`]?([^\s"'`,;]{8,})/g)) {
+    const words = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replaceAll('-', '_');
+    if (isSecretName(words) && classifyValue(value) === 'filled' && !CODE.test(value)) return true;
+  }
+  return findKeysInFreeText(line).length > 0;
+}
+
+const madeOfWords = (text) => text.split(/[-_.]/).every((part) => /^(?:[A-Za-z]{0,24}|\d{0,8}|[a-z]+\d{1,3}|[A-Z]{0,4}\d{1,3}[A-Za-z]{0,3})$/.test(part));
+const looksRandom = (text) => text.length >= 16 && /[A-Za-z]/.test(text) && text.replace(/\D/g, '').length >= 2 && entropy(text) >= 3 && !madeOfWords(text);
+
+/** For what an agent is going to read: long random text is a key until the opposite is known, whatever it is called. */
+export function withoutRandom(text) {
+  return withoutTokens(text).replace(/[A-Za-z0-9_+/=.~-]{16,}/g, (word) => {
+    const mixed = /[A-Z]/.test(word) && /[a-z]/.test(word) && /\d/.test(word) && !/[-_.]/.test(word) && word.length >= 32;
+    return mixed || word.split('/').some(looksRandom) ? '(hidden)' : word;
+  });
 }
 
 /** The last gate before a finding leaves: a key put where a name belongs is not printed as that name. */

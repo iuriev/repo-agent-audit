@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { describeProtection, repositoryOf } from '../src/collect/protection.js';
 import { parseYaml } from '../src/collect/yaml.js';
 import { rest } from '../src/checks/pipeline.js';
-import { check, commitAll, world } from './helpers.js';
+import { bait, check, commitAll, world } from './helpers.js';
 
 const cases = (id, table) => {
   for (const [name, project, expected, home] of table) test(`${id}: ${name}`, (t) => assert.equal(check(id, world(t, { project, home })).status, expected));
@@ -142,6 +142,27 @@ test('DEL-02 and DEL-03 never pass by themselves', (t) => {
   assert.deepEqual([check('DEL-03', dirs).status, check('DEL-03', dirs).found], ['not checked', ['deploy/backup/run.sh']]);
 });
 
+test('DEL-02: no rollback is a failure only when something is deployed from here', (t) => {
+  const dirs = world(t, { project: { ...flow(job('ship', [SHIP])) } });
+  assert.equal(check('DEL-02', dirs).status, 'fail');
+  assert.equal(check('DEL-02', world(t)).status, 'not checked');
+});
+test('DEL-02: GitHub tells whether the rollback ever ran', () => {
+  const run = (day) => rest.find((c) => c.id === 'DEL-02').run({ pipeline: { rollback: ['.github/workflows/rollback.yml'], deploys: [{}], platform: [], broken: [], truncated: false }, rollbackRuns: new Map([['.github/workflows/rollback.yml', day]]) });
+  assert.equal(run('').status, 'fail');
+  assert.deepEqual([run('2026-12-01').status, run('2026-12-01').detail.length], ['not checked', 1]);
+  assert.deepEqual([run(null).status, run(null).detail], ['not checked', []]);
+});
+
+test('DEL-03: a key on this machine that opens the copies is a failure, any other is not', (t) => {
+  const conf = (name) => ({ '.config/rclone/rclone.conf': `[${name}]\ntype = drive\ntoken = {"access_token":"${bait.plain('drive')}"}\n` });
+  const project = { 'deploy/backup/run.sh': 'REMOTE="${REMOTE:-gdrive:copies}"\nrclone copy x "$REMOTE"\n' };
+  const at = (home) => check('DEL-03', world(t, { project, home }));
+  assert.deepEqual([at(conf('gdrive')).status, at(conf('gdrive')).found.length], ['fail', 1]);
+  assert.equal(at(conf('music')).status, 'not checked');
+  assert.equal(at({}).status, 'not checked');
+});
+
 const ACTION = 'uses: anthropics/claude-code-action@v1\n        with:\n          claude_args: "--max-turns 5"';
 cases('FLEET-01', [
   ['nobody runs an agent, as far as is seen', {}, 'not checked'],
@@ -168,7 +189,8 @@ cases('FLEET-03', [
   ['guards of this machine only', {}, 'fail', ONE],
   ['guards in the project', ONE, 'pass'],
   ['the same guards in both', ONE, 'pass', ONE],
-  ['more guards at home', ONE, 'not checked', TWO],
+  ['more guards at home, for every project', ONE, 'pass', TWO],
+  ['more guards of this project that are not shared', { ...ONE, '.claude/settings.local.json': deny('Bash(ssh *)') }, 'fail'],
   ['only the file that stays on this machine', { '.claude/settings.local.json': deny('Bash(ssh *)') }, 'fail'],
 ]);
 test('FLEET-03: project settings that git ignores do not count', (t) => {

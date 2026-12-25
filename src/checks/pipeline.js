@@ -1,5 +1,5 @@
 import { safeLabel } from '../collect/secrets.js';
-import { at, fail, none, pass, unknown } from './results.js';
+import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
 
 const NEEDS_GITHUB = 'Run again with --machine --github to ask GitHub.';
 const ONLY_ACTIONS = 'Only GitHub Actions is read by this version.';
@@ -31,9 +31,9 @@ const pipeline = [
       const text = (d) => `${at(d)}  job ${d.name}: ${d.evenIfRed ? 'starts although the checks are red' : `does not wait for ${d.missing.map((kind) => NAMES[kind]).join(', ')}`}`;
       const sure = bad.filter((d) => !d.opaque);
       if (sure.length > 0) return fail(sure.map(text));
-      if (bad.length > 0) return unknown('These run commands this tool cannot look into. Do they include all the checks?', bad.map(text));
+      if (bad.length > 0) return question('These run commands this tool cannot look into. Do they include all the checks?', bad.map(text));
       if (deploys.length > 0) return unread(facts) ?? pass('it is seen that they run, not what they cover');
-      return unread(facts) ?? (otherCi.length > 0 ? unknown(ONLY_ACTIONS, otherCi) : none('no deploy found in GitHub Actions'));
+      return unread(facts) ?? (otherCi.length > 0 ? question(ONLY_ACTIONS, otherCi) : none('no deploy found in GitHub Actions'));
     },
   },
   {
@@ -47,7 +47,7 @@ const pipeline = [
       if (found.length > 0) return fail(found.map((f) => `${at(f)}  ${f.what}`));
       const left = unread(facts);
       if (left) return left;
-      if (others.length > 0) return unknown('Only JavaScript projects are read by this version. Are the versions exact here?', others);
+      if (others.length > 0) return question('Only JavaScript projects are read by this version. Are the versions exact here?', others);
       return manifests > 0 ? pass() : none('nothing to install was found');
     },
   },
@@ -65,7 +65,7 @@ const pipeline = [
       const open = facts.protection.filter((b) => b.strength === 'none');
       if (open.length > 0) return fail(open.map((b) => `${safeLabel(b.name)}  a push deploys, and nothing protects the branch${b.noPlan ? ' (this plan has no protection for a private repository)' : ''}`));
       const some = facts.protection.filter((b) => b.strength === 'some');
-      return some.length > 0 ? unknown('The branch is protected. Does it demand a review or passed checks?', some.map((b) => safeLabel(b.name))) : pass();
+      return some.length > 0 ? question('The branch is protected. Does it demand a review or passed checks?', some.map((b) => safeLabel(b.name))) : pass();
     },
   },
   {
@@ -96,7 +96,7 @@ const pipeline = [
       if (!facts.looked.github) return unknown(`Who has to approve a change of these files? ${NEEDS_GITHUB}`, judges);
       if (!facts.protection) return unknown('GitHub did not tell how the branch is protected.', judges);
       if (facts.protection.some((b) => b.strength === 'none')) return fail(judges.map((file) => `${file}  can be changed without anybody’s approval`));
-      return owners && facts.protection.every((b) => b.ownersReview) ? pass('CODEOWNERS covers .github; whether it covers the test settings is yours to look at') : unknown('The branch is protected. Must a person approve a change of these files?', judges);
+      return owners && facts.protection.every((b) => b.ownersReview) ? pass('CODEOWNERS covers .github; whether it covers the test settings is yours to look at') : question('The branch is protected. Must a person approve a change of these files?', judges);
     },
   },
 ].map((check) => ({ ...check, direction: 'pipeline' }));
@@ -113,10 +113,10 @@ const delivery = [
       if (deploys.length > 0) return pass();
       const left = unread(facts);
       if (left) return left;
-      if (otherCi.length > 0) return unknown(ONLY_ACTIONS, otherCi);
-      if (platform.length > 0) return unknown('A hosting service seems to deploy this. Does it deploy by itself from git?', platform);
+      if (otherCi.length > 0) return question(ONLY_ACTIONS, otherCi);
+      if (platform.length > 0) return question('A hosting service seems to deploy this. Does it deploy by itself from git?', platform);
       if (byHand.length > 0) return fail(byHand.map((name) => `package.json  ${name}: deploys from the machine it is started on`));
-      return unknown('No deploy was found. Is there anything to deploy, and from where?');
+      return question('No deploy was found. Is there anything to deploy, and from where?');
     },
   },
   {
@@ -125,10 +125,15 @@ const delivery = [
     title: 'A rollback is one command and was tried',
     why: 'After a bad deploy the old version is the fastest repair. A rollback nobody tried may fail on that day.',
     next: 'Write one command that returns the previous version, run it once, and note the date.',
-    run({ pipeline: facts }) {
-      return facts.rollback.length > 0
-        ? unknown('Something here looks like a rollback. When was it last tried, and does the old code work with the new database?', facts.rollback)
-        : unknown('No rollback was found. How do you return the previous version, and when was that last tried?');
+    run(facts) {
+      const { rollback, deploys, platform } = facts.pipeline;
+      if (rollback.length === 0 && deploys.length > 0 && platform.length === 0) return unread(facts) ?? fail(['no workflow, script or file for a rollback']);
+      const runs = [...facts.rollbackRuns];
+      if (runs.length === rollback.length && runs.length > 0 && runs.every(([, day]) => day === '')) return fail(runs.map(([file]) => `${file}  never ended well after a start by hand`));
+      const tried = runs.filter(([, day]) => day).map(([file, day]) => `${file}  last ended well on ${day}, started by hand`);
+      return rollback.length > 0
+        ? withDetail(question('Something here looks like a rollback. When was it last tried, and does the old code work with the new database?', rollback), tried)
+        : question('No rollback was found. How do you return the previous version, and when was that last tried?');
     },
   },
   {
@@ -136,13 +141,19 @@ const delivery = [
     level: 2,
     title: 'A backup was restored, and the agent cannot delete it',
     why: 'A backup that was never restored is a hope. One that the agent can delete is lost together with the data.',
-    next: 'Restore the last backup into an empty database, and keep copies where the agent has no access.',
+    next: 'Take the key to the copies off this computer: only the server needs it. Then bring the last copy back into an empty database.',
     run(facts) {
-      const { backups, production } = facts.pipeline;
+      const { backups, backupPlaces, restoreNotes, production } = facts.pipeline;
       if (backups.length === 0 && production.length === 0 && facts.isolation.databases.length === 0) return none('no database found');
+      const { cloudFolders = [], credentialFiles = [] } = facts.machine ?? {};
+      const open = [
+        ...cloudFolders.filter((name) => backupPlaces.includes(name)).map((name) => `~/.config/rclone/rclone.conf  opens "${safeLabel(name)}", where the copies go: an agent can delete them`),
+        ...(backupPlaces.includes('s3') && credentialFiles.includes('~/.aws/credentials') ? ['~/.aws/credentials  may open the place where the copies go'] : []),
+      ];
+      if (open.length > 0) return fail(open);
       return backups.length > 0
-        ? unknown('When was a backup last restored, and could the agent delete the copies?', backups.slice(0, 6))
-        : unknown('There is a database and nothing here speaks of backups. Where are they, and when was one last restored?', production);
+        ? withDetail(question('When a copy was last brought back cannot be seen from here.', backups.slice(0, 6)), restoreNotes.map((place) => `${place}  speaks of a restore that was tested: look there first`))
+        : question('There is a database and nothing here speaks of backups. Where are they, and when was one last restored?', production);
     },
   },
 ].map((check) => ({ ...check, direction: 'delivery' }));
@@ -161,7 +172,7 @@ const fleet = [
         return missing.length > 0 ? [`${at(r)}  ${missing.join(', ')}`] : [];
       });
       if (bad.length > 0) return fail(bad);
-      return unread(facts) ?? (unknown(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Does an agent work without you anywhere else: in the cloud, on a schedule, in a loop?${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r))));
+      return unread(facts) ?? (question(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Does an agent work without you anywhere else: in the cloud, on a schedule, in a loop?${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r))));
     },
   },
   {
@@ -192,7 +203,9 @@ const fleet = [
         ...s.deny.filter((d) => !shared.deny.some((own) => own.rule === d.rule)).map((d) => `${at({ file: s.label, line: d.line })}  a deny rule the project does not have`),
         ...s.hooks.filter((hook) => hook.guard === 'yes').map((hook) => `${at({ file: s.label, line: hook.line })}  a guard hook`),
       ]);
-      if (extra.length > 0) return unknown('The project has guards, and you have more of your own. Should a cloud agent have these too?', extra);
+      const ofProject = extra.filter((text) => !text.startsWith('~'));
+      if (ofProject.length > 0) return fail(ofProject);
+      if (extra.length > 0) return pass(`${extra.length} more guard(s) in your own settings are for all your projects; a cloud session has none of those`);
       if (!facts.looked.machine) return unknown('The project has guards of its own. Run again with --machine to see whether you keep more in your personal settings.');
       return pass('for cloud sessions started with one repository; with several, the settings of a project are mostly not read');
     },

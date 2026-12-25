@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { parseJson, readBigFile, readOwn } from './files.js';
 import { SKIPS_QUESTIONS } from './claude.js';
-import { classifyValue, findFilledKeys, findKeysInFreeText, findTokens } from './secrets.js';
+import { classifyValue, findFilledKeys, findKeysInFreeText, findTokens, safeLabel } from './secrets.js';
+import { inContainer, Sessions } from './sessions.js';
 
 const DATABASE_PORTS = { 5432: 'PostgreSQL', 3306: 'MySQL', 27017: 'MongoDB', 6379: 'Redis', 1433: 'SQL Server' };
 const PROFILES = ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile'];
@@ -53,6 +54,20 @@ function sshForwards(home) {
   });
 }
 
+/** Names that the owner gave to servers. An address is left out: it says nothing to a reader. */
+function sshHosts(home) {
+  const text = readOwn(join(home, '.ssh/config')) ?? '';
+  return [...text.matchAll(/^\s*Host[ \t=]+(.+)$/gim)].flatMap(([, names]) => names.trim().split(/\s+/)).filter((name) => /^[A-Za-z][\w.-]{0,60}$/.test(name));
+}
+
+/** Names of the places that rclone can open from here without asking anybody. */
+function cloudFolders(text) {
+  return text.split(/^(?=\[)/m).flatMap((part) => {
+    const name = /^\[([\w .@+-]{1,60})\]/.exec(part)?.[1];
+    return name && /^(?:token|pass|key|secret_access_key|service_account_credentials)\s*=\s*\S{8,}/m.test(part) ? [name] : [];
+  });
+}
+
 function credentialFiles(home) {
   const found = [];
   // Being there and not empty is evidence enough, so the cloud credentials are never opened.
@@ -72,6 +87,9 @@ function credentialFiles(home) {
   check('.git-credentials', filled(/:\/\/[^:\s]*:([^@\s]+)@/g));
   check('.netrc', filled(/\bpassword\s+(\S+)/g));
   check('.config/gh/hosts.yml', filled(/oauth_token:\s*(\S+)/g));
+  check('.config/rclone/rclone.conf', (text) => cloudFolders(text).length > 0);
+  check('.s3cfg', filled(/^secret_key\s*=\s*(\S+)/gm));
+  for (const path of ['.config/doctl/config.yaml', 'Library/Application Support/doctl/config.yaml']) check(path, filled(/^\s*access-token:\s*(\S+)/gm));
   check('.docker/config.json', (text) => {
     try {
       return Object.values(parseJson(text)?.auths ?? {}).some((entry) => entry?.auth);
@@ -92,36 +110,69 @@ function profileKeys(home) {
   });
 }
 
-function traces(home, root) {
+/** When and where a line of a history was written. The folder tells where a key was seen, not whose it is. */
+export function originOf(line) {
+  const seconds = /^: (\d{9,11}):/.exec(line)?.[1];
+  const time = seconds ? Number(seconds) * 1000 : Number(/"timestamp":(\d{12,14})\b/.exec(line)?.[1]);
+  const folder = [...line.matchAll(/"project":"([^"]+)"/g)].at(-1)?.[1];
+  const day = time ? new Date(time).toISOString().slice(0, 10) : /"timestamp":"(\d{4}-\d\d-\d\d)T/.exec(line)?.[1];
+  return { day: day ?? '', folder: folder ? safeLabel(basename(folder)) : null };
+}
+
+const LOGS = 'the session logs of this project';
+const logFolder = (home, root) => join(home, '.claude/projects', root.replace(/[^a-zA-Z0-9]/g, '-'));
+
+export function historyFiles(home, root) {
   const files = ['.zsh_history', '.bash_history', '.claude/history.jsonl'].map((name) => [`~/${name}`, join(home, name)]);
-  const logs = join(home, '.claude/projects', root.replace(/[^a-zA-Z0-9]/g, '-'));
+  const logs = logFolder(home, root);
   try {
-    for (const name of readdirSync(logs, { recursive: true })) if (/\.(?:jsonl|json|txt|md)$/.test(name)) files.push(['the session logs of this project', join(logs, name)]);
+    for (const name of readdirSync(logs, { recursive: true })) if (/\.(?:jsonl|json|txt|md)$/.test(name)) files.push([LOGS, join(logs, name)]);
   } catch {
     // Claude Code has not worked in this project.
   }
-  const found = new Map();
+  return files;
+}
+
+function traces(home, root) {
+  const seen = new Map();
+  const saw = (file, name, { day, folder }) => {
+    const key = JSON.stringify([file, name, folder]);
+    if (!seen.has(key) || seen.get(key).day < day) seen.set(key, { file, name, folder, day });
+  };
+  const sessions = new Sessions();
   let unread = 0;
-  for (const [label, path] of files) {
+  for (const [label, path] of historyFiles(home, root)) {
+    let time;
     try {
-      if (!statSync(path).isFile()) continue;
+      const stat = statSync(path);
+      if (!stat.isFile()) continue;
+      time = stat.mtimeMs;
     } catch {
       continue;
     }
     try {
       readBigFile(path, (text, limit) => {
-        for (const name of findKeysInFreeText(text, limit)) found.set(label, new Set([...(found.get(label) ?? []), name]));
+        if (label === LOGS) sessions.read(relative(logFolder(home, root), path), text, time);
+        const names = new Set(findKeysInFreeText(text, limit));
+        if (names.size === 0) return;
+        for (const line of text.split('\n')) {
+          for (const name of findKeysInFreeText(line)) {
+            saw(label, name, originOf(line));
+            names.delete(name);
+          }
+        }
+        for (const name of names) saw(label, name, { day: '', folder: null });
       });
     } catch {
       unread += 1;
     }
   }
-  return { found: [...found].map(([file, names]) => ({ file, names: [...names].sort() })), unread };
+  return { seen: [...seen.values()], unread, sessions: sessions.facts() };
 }
 
 export function collectMachine(home, root) {
   const bypassProfiles = PROFILES.flatMap((name) =>
     (readOwn(join(home, name)) ?? '').split('\n').flatMap((line, i) => (/^\s*#/.test(line) || !SKIPS_QUESTIONS.test(line) ? [] : [{ file: `~/${name}`, line: i + 1 }])),
   );
-  return { sshKeys: sshKeys(home), agentKeys: agentKeys(), forwards: sshForwards(home), credentialFiles: credentialFiles(home), profileKeys: profileKeys(home), traces: traces(home, root), bypassProfiles };
+  return { sshKeys: sshKeys(home), agentKeys: agentKeys(), forwards: sshForwards(home), hosts: sshHosts(home), credentialFiles: credentialFiles(home), profileKeys: profileKeys(home), cloudFolders: cloudFolders(readOwn(join(home, '.config/rclone/rclone.conf')) ?? ''), traces: traces(home, root), bypassProfiles, container: inContainer() };
 }

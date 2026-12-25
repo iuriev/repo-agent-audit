@@ -33,8 +33,9 @@ export function world(t, { project = {}, home = {} } = {}) {
   return dirs;
 }
 
+// Without its tidying up after a commit, which goes on in the background and changes files during a test.
 export const git = (root, ...args) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 export function commitAll(root) {
   git(root, 'init', '-q', '-b', 'main');

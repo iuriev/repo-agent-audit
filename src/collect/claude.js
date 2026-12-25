@@ -71,6 +71,31 @@ function servers(label, map) {
   });
 }
 
+/** What an installed plugin brings that runs: its version, the events of its hooks, its servers. */
+export function installedPlugins(home) {
+  const found = new Map();
+  try {
+    for (const [name, copies] of Object.entries(parseJson(readOwn(join(home, '.claude/plugins/installed_plugins.json')) ?? '{}')?.plugins ?? {})) {
+      const copy = copies?.at?.(-1);
+      if (typeof copy?.installPath !== 'string') continue;
+      const read = (file) => {
+        try {
+          return parseJson(readOwn(join(copy.installPath, file)) ?? '{}') ?? {};
+        } catch {
+          return {};
+        }
+      };
+      const [manifest, hooks, mcp] = [read('.claude-plugin/plugin.json'), read('hooks/hooks.json'), read('.mcp.json')];
+      const events = [hooks.hooks, manifest.hooks?.hooks ?? manifest.hooks].flatMap((map) => (map && typeof map === 'object' && !Array.isArray(map) ? Object.keys(map) : []));
+      const names = [mcp.mcpServers ?? mcp, manifest.mcpServers].flatMap((map) => (map && typeof map === 'object' && !Array.isArray(map) ? Object.keys(map) : []));
+      found.set(name, { path: copy.installPath, commit: typeof copy.gitCommitSha === 'string' ? copy.gitCommitSha : '', version: /^[\w.+-]{1,40}$/.test(copy.version ?? '') ? copy.version : null, events: [...new Set(events)].map(safeLabel), servers: [...new Set(names)].map(safeLabel) });
+    }
+  } catch {
+    // The list is missing or broken: the plugins are still named, without what they bring.
+  }
+  return found;
+}
+
 /** What Claude Code will use: the project's own files, and the owner's when `home` is given. */
 export function collectClaude(project, home) {
   const readScript = (command) => {
@@ -116,5 +141,18 @@ export function collectClaude(project, home) {
       broken.push('~/.claude.json');
     }
   }
-  return { settings, mcp, broken, container: existsSync(join(project.root, '.devcontainer')) };
+  return { settings, mcp, broken, installed: home ? installedPlugins(home) : new Map(), container: existsSync(join(project.root, '.devcontainer')) };
+}
+
+/** Installed plugins that are switched on, for the reader: { name, path }. */
+export function pluginFolders(project, home) {
+  const names = new Set();
+  for (const read of [() => project.read('.claude/settings.json'), () => project.read('.claude/settings.local.json'), () => readOwn(join(home, '.claude/settings.json'))]) {
+    try {
+      for (const [name, on] of Object.entries(parseJson(read() ?? '{}')?.enabledPlugins ?? {})) if (on) names.add(name);
+    } catch {
+      // The scanner reports the broken file.
+    }
+  }
+  return [...installedPlugins(home)].filter(([name]) => names.has(name)).map(([name, { path }]) => ({ name: safeLabel(name), path }));
 }

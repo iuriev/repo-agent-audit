@@ -12,20 +12,25 @@ It is not a code-quality score. A linter config or a README badge does not raise
 ## Parts
 
 1. **Scanner**: a Node program without dependencies. It checks what a machine can prove.
-2. **Claude Code plugin**: runs the scanner, asks the owner what no program can see, explains the report. In
-   version 1 it does not change anything.
+2. **Claude Code plugin**: runs the scanner, lets agents read the code where that can settle a check, asks
+   the few things that are left, and explains the report with the next steps. In version 1 it does not change anything.
 
 ## Rules the tool never breaks
 
-1. **Read-only.** It writes nothing into the project or the settings. A report goes to standard output, or to a
-   file the user names.
+1. **Read-only.** It writes nothing into the project or the settings. A report goes to standard output. The only
+   file it writes holds the owner's answers, in `~/.config/repo-agent-audit`, and only when told to.
 2. **No value of a secret is ever printed**, stored or passed to Claude: not masked, not shortened, not hashed.
    A finding holds the key's name, the file and the line. If the name itself could be a value, only its kind.
 3. **The project is untrusted input.** The scanner never runs the project's code or package scripts, does not
    follow links out of the project, limits file size, and calls `git` with the project's hooks and file monitor
    switched off. File names are escaped before they are printed.
-4. **Claude sees findings, not the files.** Text from the project is data and never an instruction.
-5. **Nothing leaves the machine by default.** GitHub is asked only with `--github`. Files outside the project
+4. **Claude sees findings, and code only through the reader** (changed with the owner's approval, 2026-12-25). The
+   reading agent has three tools of this plugin and no other: no commands, no network, no other files. They leave out
+   env files, key files and what git ignores, and hide lines that may hold a key. The session that can run commands
+   gets back only an option and a place. Text from the project is data and never an instruction.
+5. **Nothing leaves the machine by default.** GitHub is asked only with `--github`. A key found in a history is sent
+   to its own provider only with `--try-keys`, after the owner agreed (approved 2026-12-25), and only "works" or
+   "dead" is kept. Files outside the project
    are read only with `--machine`.
 6. **"Not checked" is never shown as "fine".** So is anything that failed to run.
 
@@ -43,6 +48,26 @@ is, and the damage is the same.
 
 An owner's answer counts as evidence and is marked **"said by the owner"**. A text in the documentation is not
 evidence of a setting.
+
+- The scanner knows the questions and what each answer means. Claude asks and passes the choice on.
+- **A reading** is a third kind of evidence, marked "read in the code" and counted apart. Two agents get the same
+  question without knowing of each other. Only when they choose the same option, each with a file and a line that
+  exist, is it saved. It counts for 90 days and while the cited lines and the finding stay the same.
+- Where the owner and the reading differ, the worse one counts.
+- Agents read only for checks that code can settle: SEC-16, ISO-02, ISO-05, PIPE-01, PIPE-02, DEL-01. Whether a backup
+  was restored is not in the code.
+- For SEC-16 they read the installed plugins, which they see only by asking for them. They also name what is worth
+  knowing and no failure, from a fixed list: that something is sent out, that a program runs at every message. A pass
+  means that nothing dangerous was found, not that there is nothing.
+- **Only easy questions** (approved after the owner's trials, 2026-12-25). What the scanner and the reading agents cannot
+  see is asked, but only if the owner can answer at once or after a look at one page. SEC-09 and SEC-13 would need a
+  good memory, so they are never asked. "I do not know" is a good answer: the report then names the step that makes it
+  known.
+- **A question names the thing**: the server (from `~/.ssh/config`, when the project logs in there), the hosting that
+  most files speak of, and for each local key the programs that use it. What has no known name is said to have none.
+- An answer counts for 90 days, and only while the check finds the same as when it was given.
+- An answer fills a gap. It never turns a `fail` into a `pass`. The owner can note that a failure is left on
+  purpose: the report says so, and the check still fails.
 
 ## Levels
 
@@ -72,30 +97,46 @@ S: scanner. M: scanner with `--machine`. G: scanner with `--github`. Q: question
 | --- | --- | --- | --- |
 | SEC-01 | a project file holds a filled key | S | 1 |
 | SEC-02 | an env file in git, now or in history, holds a filled key | S | 1 |
-| SEC-03 | an SSH key has no passphrase, or is loaded in the ssh agent, and nobody confirms that it opens no production | M+Q | 1 |
-| SEC-04 | the GitHub token can write, change CI or administer | M+G | 1 |
+| SEC-03 | an SSH key has no passphrase, or is loaded in the ssh agent | M | 1 |
+| SEC-04 | a GitHub login on this machine can write to this repository; GitHub is asked for the role of each | M+G+Q | 1 |
 | SEC-05 | an allow rule covers a program that runs other programs, or the settings hold a secret | S+M | 1 |
 | SEC-06 | an SSH config forwards the local database's port | M | 1 |
 | SEC-07 | a GitHub App nobody needs can write to the repository | Q | 1 |
 | SEC-08 | the only way into the server is a single key | Q | 2 |
-| SEC-09 | a local key is, or was, also the production key | Q | 1 |
-| SEC-10 | an agent drives a browser signed in as administrator | Q | 2 |
-| SEC-11 | a hook that can deny lets the command through when it fails | S+M | 1 |
-| SEC-12 | a sandbox may be left silently, or does not start and nobody is told | S+M | 2 |
-| SEC-13 | keys lie outside the project: AWS, npm, git, shell history, session logs | M | 1 |
+| SEC-09 | a local key is, or was, also the production key | S | 1 |
+| SEC-10 | an agent opens administrator pages in the owner's browser | M+Q | 2 |
+| SEC-11 | a hook that can deny lets the command through when it fails | S+M+Q | 1 |
+| SEC-12 | a sandbox may be left silently, or does not start and nobody is told | S+M+Q | 2 |
+| SEC-13 | keys lie outside the project: AWS, npm, git, shell history, session logs | M+Q | 1 |
 | SEC-14 | an MCP server's settings hold a literal key | S+M | 1 |
 | SEC-15 | an MCP server is installed without a fixed version, or every project server is trusted | S+M | 2 |
-| SEC-16 | a third-party plugin or skill brings hooks or programs nobody reviewed | S+M+Q | 2 |
-| SEC-17 | one session reads untrusted text and can reach keys or production | Q | 2 |
-| SEC-18 | permission questions are switched off outside a container | S+M | 1 |
+| SEC-16 | a plugin or skill does something dangerous | S+M+Q | 2 |
+| SEC-17 | one session reads untrusted text and can reach keys or production | M+Q | 2 |
+| SEC-18 | permission questions are switched off outside a container | S+M+Q | 1 |
 | SEC-19 | dependencies may run install scripts that nobody listed | S | 2 |
+
+Session logs of Claude Code (`--machine`) can prove a failure of SEC-12, SEC-17 and SEC-18: which sessions of this
+project read the web or mail, and which ran without permission questions. Only the last 5 sessions count, so that
+somebody who has mended a habit is not judged by last month. When none of these 5 ran without questions, SEC-18
+passes. For the other two silence is still a question: a page can be read in ways the log does not name. SEC-18 also reads the scheduled tasks of the machine. For SEC-13 the day and the folder in which a key
+was seen are shown; the folder is not proof of whose key it is.
+
+SEC-10 fails when an agent opened a known administrator page (GitHub settings, hosting, payments) in the owner's own
+Chrome in the last 5 sessions, and passes when none of 5 did. Any other page is no finding. Another version or commit
+of a plugin has to be read again (SEC-16).
+
+SEC-09 compares names: only a local key whose name the deploy also takes from the secrets of GitHub is of interest.
+`--try-keys` knows Telegram and PostHog. 401 means dead, 200 and 403 mean that the key works, anything else is no
+answer. The name of an AWS key without its secret near it is no key.
+
+Counts and dates are a separate `detail` of a finding. An answer does not depend on them: they change by themselves.
 
 ### Isolation
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
 | ISO-01 | a script stops processes by name, or by port without checking whose they are | S | 1 |
-| ISO-02 | addresses and ports are written into the code, or a busy port changes silently | S | 2 |
+| ISO-02 | addresses and ports are written into the code, or a busy port changes silently | S+Q | 2 |
 | ISO-03 | a second working tree shares the first one's database | S+M+Q | 2 |
 | ISO-04 | working trees share env files, packages, or a fixed container name | S+M | 2 |
 | ISO-05 | background jobs run unless somebody switches them off | S+Q | 2 |
@@ -109,9 +150,9 @@ output are copies of the project. ISO-01 cannot see a command an agent types by 
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
-| PIPE-01 | a deploy runs without types, linter and tests of its own | S | 1 |
-| PIPE-02 | the project cannot be installed by one command with exact versions | S | 1 |
-| PIPE-03 | a push to the main branch deploys and the branch is not protected | S+G | 2 |
+| PIPE-01 | a deploy runs without types, linter and tests of its own | S+Q | 1 |
+| PIPE-02 | the project cannot be installed by one command with exact versions | S+Q | 1 |
+| PIPE-03 | a push to the main branch deploys and the branch is not protected | S+G+Q | 2 |
 | PIPE-04 | a workflow gives secrets to foreign code: event text in a script, a foreign branch checked out, an action without a fixed commit, no `permissions` | S | 2 |
 | PIPE-05 | the agent's access can change workflows, hooks or test settings | S+G+Q | 2 |
 
@@ -125,9 +166,16 @@ A step with its own condition may be skipped while the job stays green, so its c
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
-| DEL-01 | there is no deploy from CI | S | 1 |
-| DEL-02 | a rollback is not one command, or was never tried | Q | 2 |
+| DEL-01 | there is no deploy from CI | S+Q | 1 |
+| DEL-02 | a rollback is not one command, or was never tried | S+G+Q | 2 |
 | DEL-03 | no backup was ever restored, or the agent can delete the backups | Q | 2 |
+
+DEL-02 fails when there is a deploy and nothing in the workflows, scripts and file names is a rollback, or when
+GitHub knows no successful run of it started by hand. A successful run is shown with its date and is still a question:
+the run does not tell what it did.
+
+DEL-03 fails when a key on this machine opens the place that the backup scripts name (rclone, S3): an agent could
+delete the copies. Only the test of bringing one back is left to the owner.
 
 ### Fleet
 
@@ -136,6 +184,9 @@ A step with its own condition may be skipped while the job stays green, so its c
 | FLEET-01 | an unattended run has no limit of time and of turns or money, or reads the settings of a stranger's branch | S+M+Q | 1 |
 | FLEET-02 | the agent has no instructions in the repository | S | 1 |
 | FLEET-03 | the guards live only in personal settings, which a cloud agent does not read | S+M | 2 |
+
+FLEET-03: a guard in `settings.local.json` belongs to the project and must be shared. One in `~/.claude` is for every
+project of the owner: it is mentioned and does not fail the check.
 
 ## Report
 

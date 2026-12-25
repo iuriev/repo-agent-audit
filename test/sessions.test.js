@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { Sessions } from '../src/collect/sessions.js';
+import { bait, check, world } from './helpers.js';
+
+const mode = (name) => JSON.stringify({ type: 'user', permissionMode: name });
+const tool = (name, input = {}) => JSON.stringify({ message: { content: [{ type: 'tool_use', id: 'x', name, input }] } });
+const logs = (dirs, files) => {
+  for (const [name, lines] of Object.entries(files)) {
+    const path = join(dirs.home, '.claude/projects', realpathSync(dirs.root).replace(/[^a-zA-Z0-9]/g, '-'), name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${lines.join('\n')}\n`);
+  }
+};
+const facts = (...lines) => {
+  const sessions = new Sessions();
+  sessions.read('a.jsonl', lines.join('\n'));
+  return sessions.facts();
+};
+
+test('foreign text is told from the project’s own pages', () => {
+  assert.deepEqual(facts(tool('WebFetch', { url: 'https://example.org/a' })).kinds, ['web pages']);
+  assert.deepEqual(facts(tool('mcp__browser__navigate', { tabId: 1, url: 'example.org' })).kinds, ['web pages']);
+  assert.deepEqual(facts(tool('mcp__browser__navigate_page', { type: 'url', url: 'http://localhost:5173/a' })).kinds, []);
+  assert.deepEqual(facts(tool('WebSearch', { query: 'x' }), tool('mcp__a_Gmail__get_thread', { id: 1 })).kinds, ['mail', 'web search']);
+  assert.deepEqual(facts(tool('Bash', { command: 'ls' }), tool('mcp__a_Gmail__create_draft')).kinds, []);
+});
+
+test('a log that only quotes another log proves nothing', () => {
+  const quoted = JSON.stringify({ type: 'user', message: { content: [mode('bypassPermissions'), tool('WebFetch', { url: 'https://example.org' })].join('\n') } });
+  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, admin: 0, adminPages: [], foreign: 0, kinds: [] });
+});
+
+test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) => {
+  const dirs = world(t);
+  logs(dirs, { 'a.jsonl': [mode('bypassPermissions')], 'a/subagents/b.jsonl': [tool('WebFetch', { url: 'https://example.org' })], 'c.jsonl': [mode('auto')] });
+  const result = check('SEC-18', dirs);
+  assert.deepEqual([result.status, result.detail], ['fail', ['1 of the last 2 sessions']]);
+  logs(dirs, { 'd.jsonl': [mode('bypassPermissions')] });
+  const later = check('SEC-18', dirs);
+  assert.notDeepEqual(later.detail, result.detail);
+  assert.equal(later.evidence, result.evidence, 'one more session is not another finding');
+});
+
+test('only the last five sessions count, so a mended habit shows', (t) => {
+  const dirs = world(t, { home: { '.claude/settings.json': { skipDangerousModePermissionPrompt: true } } });
+  const log = (name, day, line) => {
+    logs(dirs, { [name]: [line] });
+    const path = join(dirs.home, '.claude/projects', realpathSync(dirs.root).replace(/[^a-zA-Z0-9]/g, '-'), name);
+    utimesSync(path, day * 86_400, day * 86_400);
+  };
+  for (const day of [1, 2, 3]) log(`old${day}.jsonl`, day, mode('bypassPermissions'));
+  for (const day of [11, 12, 13, 14]) log(`new${day}.jsonl`, day, mode('auto'));
+  assert.deepEqual([check('SEC-18', dirs).status, check('SEC-18', dirs).detail], ['fail', ['1 of the last 5 sessions']]);
+  log('new15.jsonl', 15, mode('auto'));
+  assert.equal(check('SEC-18', dirs).status, 'pass');
+});
+
+test('SEC-18: a scheduled task without questions', (t) => {
+  const task = (words) => world(t, { home: { 'Library/LaunchAgents/a.plist': `<string>claude -p work ${words}</string>` } });
+  assert.equal(check('SEC-18', task('--dangerously-skip-permissions')).status, 'fail');
+  assert.equal(check('SEC-18', task('--permission-mode auto')).status, 'pass');
+});
+
+test('SEC-12 and SEC-17 fail on what sessions did, and silence is not a pass', (t) => {
+  const dirs = world(t);
+  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['not checked', 'not checked']);
+  logs(dirs, { 'a.jsonl': [mode('auto'), tool('WebSearch', { query: 'x' })] });
+  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['fail', 'not checked']);
+  writeFileSync(join(dirs.root, '.env'), `API_KEY=${bait.plain('one')}\n`);
+  assert.deepEqual([check('SEC-17', dirs).status, check('SEC-17', dirs).found[1]], ['fail', 'the same sessions could read keys in the project']);
+});
+
+test('SEC-10: only pages of an administrator count, and no other address is printed', (t) => {
+  const dirs = world(t);
+  const chrome = (url) => tool('mcp__claude-in-chrome__navigate', { tabId: 1, url });
+  assert.equal(check('SEC-10', dirs).status, 'not checked');
+  for (const n of [1, 2, 3, 4]) logs(dirs, { [`${n}.jsonl`]: [mode('auto'), chrome('https://weather.example.org/kyiv'), chrome('https://github.com/a/settings-lib'), tool('mcp__other__navigate', { url: 'https://dash.cloudflare.com/' })] });
+  logs(dirs, { '5.jsonl': [mode('auto')] });
+  assert.equal(check('SEC-10', dirs).status, 'pass');
+  logs(dirs, { '5.jsonl': [chrome('github.com/acme/shop/settings/secrets'), chrome('https://dash.cloudflare.com/private-name')] });
+  const result = check('SEC-10', dirs);
+  assert.deepEqual([result.status, result.detail], ['fail', ['1 of the last 5 sessions: Cloudflare, GitHub settings']]);
+  assert.doesNotMatch(JSON.stringify(result), /private-name|weather/);
+});
+
+test('SEC-09 names the keys, or does not ask', (t) => {
+  assert.equal(check('SEC-09', world(t)).status, 'not applicable');
+  assert.deepEqual(check('SEC-09', world(t, { project: { '.env': `API_KEY=${bait.plain('one')}\n` } })).found, ['API_KEY']);
+});
+
+const unknown = (where) => `No program of this project uses that name. Only if ${where} still runs with it, give it a new value there; more is not known`;
+test('SEC-13 says when and where a key was seen', (t) => {
+  const dirs = world(t, { home: {
+    '.zsh_history': `: 1790000000:0;API_TOKEN=${bait.plain('one')} node x\n`,
+    '.claude/history.jsonl': `${JSON.stringify({ display: `OTHER_TOKEN=${bait.plain('two')}`, timestamp: 1790000000000, project: '/work/shop' })}\n`,
+  } });
+  assert.deepEqual(check('SEC-13', dirs).detail, [`API_TOKEN  last seen on 2026-09-21 in ~/.zsh_history. ${unknown('another project')}`, `OTHER_TOKEN  last seen on 2026-09-21 in a session of shop in ~/.claude/history.jsonl. ${unknown('shop')}`]);
+});

@@ -1,10 +1,74 @@
 // Every check takes facts and gives { status, found, note }. Facts hold names and places, never values.
 
-import { at, fail, none, pass, unknown } from './results.js';
+import { isEnvFile } from '../collect/git.js';
+import { LATEST } from '../collect/sessions.js';
+import { TRYABLE } from '../try.js';
+import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
 
+const ENDS_WITH_SEC_01 = 'Whether the values are the same cannot be seen from here. It settles itself when SEC-01 is mended: with test values in the local files there is nothing left to compare.';
 const NEEDS_MACHINE = 'Run again with --machine to look at your own files outside the project.';
 const inSettings = (settings, line) => at({ file: settings.label, line });
-const ask = (question) => () => unknown(`Only you know: ${question}`);
+const PROTECTION = { none: 'without a passphrase', passphrase: 'with a passphrase', hardware: 'needs the hardware key' };
+
+const ofSessions = (count, { total }) => `${count} of the last ${total} sessions`;
+/** Where a key was seen is not whose it is, and the text must say so. */
+const seenKey = ({ file, name, folder, day }) => `${name}  last seen${day ? ` on ${day}` : ''}${folder ? ` in a session of ${folder}` : ''} in ${file}`;
+/** One line for each kind of key: the latest place, and how many there are. */
+function seenKeys(keys, end) {
+  const byName = new Map();
+  for (const key of keys) byName.set(key.name, [...(byName.get(key.name) ?? []), key]);
+  return [...byName].map(([name, same]) => {
+    const [latest] = same.sort((a, b) => (a.day < b.day ? 1 : -1));
+    return `${seenKey(latest)}${same.length > 1 ? ` and ${same.length - 1} more place${same.length > 2 ? 's' : ''}` : ''}. ${end(name, latest)}`;
+  }).sort();
+}
+const PROVIDERS = [
+  [/GitHub/i, 'github.com/settings/tokens'],
+  [/GitLab/i, 'GitLab: Preferences, Access tokens'],
+  [/Telegram/i, 'Telegram: @BotFather, /mybots'],
+  [/PostHog/i, 'PostHog: Settings, Personal API keys'],
+  [/AWS/i, 'AWS: IAM, Users, Security credentials'],
+  [/^GOOGLE|Google/, 'console.cloud.google.com: APIs and services, Credentials'],
+  [/Stripe/i, 'dashboard.stripe.com/apikeys'],
+  [/Anthropic/i, 'platform.claude.com: API keys'],
+  [/OpenAI/i, 'platform.openai.com/api-keys'],
+  [/OpenRouter/i, 'openrouter.ai/keys'],
+  [/Slack/i, 'api.slack.com/apps'],
+  [/npm/i, 'npmjs.com: Access tokens'],
+  [/SendGrid/i, 'SendGrid: Settings, API keys'],
+  [/Resend/i, 'resend.com/api-keys'],
+];
+const whereToSwitchOff = (uses) => (name, { folder }) => {
+  const place = PROVIDERS.find(([known]) => known.test(name))?.[1];
+  if (place) return `Switch it off at ${place}`;
+  const files = Object.hasOwn(uses, name) ? uses[name] : [];
+  if (files.length > 0) return `This project uses that name in ${files.slice(0, 2).join(', ')}. If production still has this value, give it a new one`;
+  return `No program of this project uses that name. Only if ${folder ?? 'another project'} still runs with it, give it a new value there; more is not known`;
+};
+
+/** What a local key is for, so that the owner can tell whether it is needed here at all. */
+function usesOf(facts, names) {
+  let uses;
+  try {
+    uses = facts.mentions.uses;
+  } catch {
+    return [];
+  }
+  return names.filter((name) => uses[name]).map((name) => {
+    const files = uses[name];
+    if (files.length === 0) return `${name}  no program here uses it: the line can probably go`;
+    return `${name}  used by ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
+  });
+}
+
+/** The runs of this machine, or none when workflows broke: the other findings must still be shown. */
+function ownRuns(facts) {
+  try {
+    return facts.pipeline.runs.filter((run) => run.ofThisMachine);
+  } catch {
+    return [];
+  }
+}
 
 function scope({ project }) {
   const { tooLarge, unreadable, truncated } = project.notes;
@@ -39,7 +103,7 @@ export const security = [
         // Keys found in the files must be shown even when git does not answer.
       }
       const keys = [...facts.project.keys, ...(git?.configKeys ?? [])];
-      if (keys.length > 0) return fail(keys.map((key) => `${at(key)}  ${key.name}`), scope(facts));
+      if (keys.length > 0) return withDetail(fail(keys.map((key) => `${at(key)}  ${key.name}`), scope(facts)), usesOf(facts, [...new Set(keys.map((key) => key.name))]));
       if (!git) return unknown('Nothing in the files, but the settings of git could not be read.');
       return scope(facts) ? unknown(`Nothing in what was read, but ${scope(facts)}.`) : pass();
     },
@@ -63,31 +127,40 @@ export const security = [
     title: 'No SSH key that a script can use by itself',
     why: 'A key without a passphrase, or one already loaded in the ssh agent, opens its server for any program.',
     next: 'Find out what each key opens. Move the important ones into hardware (Touch ID, a security key).',
-    run({ machine }) {
+    run(facts) {
+      const { machine } = facts;
       if (!machine) return unknown(NEEDS_MACHINE);
       const found = machine.sshKeys.filter((key) => key.protection === 'none').map((key) => `${key.name}  no passphrase`);
       if (machine.agentKeys > 0) found.push(`ssh agent  ${machine.agentKeys} key(s) loaded`);
-      if (found.length > 0) return fail(found, 'What a key opens cannot be seen here.');
+      let keyUses = {};
+      try {
+        keyUses = facts.mentions.keyUses;
+      } catch {
+        // The keys matter more than who uses them.
+      }
+      const used = machine.sshKeys.filter((key) => key.protection === 'none' && keyUses[key.name]?.length > 0).map((key) => `${key.name}  used by ${keyUses[key.name].slice(0, 3).join(', ')}`);
+      if (found.length > 0) return withDetail(fail(found, 'What a key opens is decided on the server and cannot be seen here.'), used);
       return machine.agentKeys === null ? unknown('The ssh agent did not answer.') : pass();
     },
   },
   {
     id: 'SEC-04',
     level: 1,
-    title: 'The GitHub access on this machine only reads',
+    title: 'No GitHub access on this machine can change this repository',
     why: 'Whoever can write to the repository can change the code that gets deployed, and the deploy itself.',
     next: 'Give the agent a fine-grained token that reads one repository. Push with a key of your own.',
-    run({ github }) {
+    run({ github, repository }) {
       if (!github) return unknown('Run again with --machine --github to ask the gh program about its access.');
       const writes = /^(?:repo|public_repo|workflow|delete_repo|admin:.*|write:.*)$/;
-      const found = github.accounts.flatMap((account) => {
-        const scopes = (account.scopes ?? []).filter((name) => writes.test(name));
-        return scopes.length > 0 ? [`gh, account ${account.name}  ${scopes.join(', ')}`] : [];
-      });
-      if (found.length > 0) return fail(found);
-      const silent = [...github.accounts.filter((a) => a.scopes === null).map((a) => `gh, account ${a.name}`), ...github.tokenInEnvironment];
-      if (silent.length > 0) return unknown('A fine-grained token does not tell what it may do. Look at github.com/settings/personal-access-tokens.', silent);
-      return pass(github.installed ? null : 'the gh program is not installed');
+      const wide = github.accounts.map((account) => ({ ...account, scopes: (account.scopes ?? []).filter((name) => writes.test(name)), silent: account.scopes === null }));
+      const closed = ({ access }) => access === 'none' || access === 'read';
+      const describe = ({ name, scopes, access }) => `gh, account ${name}  ${scopes.join(', ')}${access ? `; its role in ${repository}: ${access}` : '; whether it can write to this repository is not known'}`;
+      const found = wide.filter((account) => account.scopes.length > 0 && !closed(account)).map(describe);
+      const elsewhere = wide.filter((account) => account.scopes.length > 0 && closed(account)).map((account) => `gh, account ${account.name}  cannot write to ${repository}, but it can to its other repositories`);
+      if (found.length > 0) return withDetail(fail(found), elsewhere);
+      const silent = [...wide.filter((account) => account.silent && !closed(account)).map((account) => `gh, account ${account.name}`), ...github.tokenInEnvironment];
+      if (silent.length > 0) return withDetail(question('A fine-grained token does not tell what it may do.', silent), elsewhere);
+      return withDetail(pass(github.installed ? null : 'the gh program is not installed'), elsewhere);
     },
   },
   {
@@ -124,7 +197,9 @@ export const security = [
     title: 'No unneeded GitHub App can write to the repository',
     why: 'An app with write access is another way to production, and no program on this machine can see it.',
     next: 'Open github.com/settings/installations and take this repository out of every app that does not need it.',
-    run: ask('which GitHub Apps may write to this repository, and does each still need it?'),
+    run({ repository }) {
+      return question('Which apps may write is shown only on the website of GitHub.', repository ? [repository] : []);
+    },
   },
   {
     id: 'SEC-08',
@@ -132,23 +207,44 @@ export const security = [
     title: 'There is a second way into the server',
     why: 'Without one, a leaked key cannot be removed calmly: removing it could lock you out.',
     next: 'Try the web console of your hosting once, before you need it.',
-    run: ask('if the only key is lost today, how do you get into the server, and have you tried it?'),
+    run(facts) {
+      const { machine } = facts;
+      const { servers, hosting } = facts.mentions;
+      const found = servers.map(({ name, file }) => `server ${name}, named in ${file}`);
+      const note = hosting ? `The project speaks of ${hosting.name}. The way in without a key: ${hosting.console}.` : 'A way in that needs none of these keys cannot be seen from here.';
+      const keys = (machine?.sshKeys ?? []).map((key) => `${key.name}  ${PROTECTION[key.protection]}`);
+      return withDetail(question(note, found), keys);
+    },
   },
   {
     id: 'SEC-09',
     level: 1,
     title: 'Local keys were never production keys',
     why: 'A production key that lay in a local file may have been copied. Deleting the file does not undo that.',
-    next: 'Issue a new key for production and switch the old one off.',
-    run: ask('was any key in the local env files, now or before, also the production one?'),
+    next: 'Put test values into the local env files (see SEC-01). If production had the same value, give production a new one.',
+    run(facts) {
+      const { project, pipeline } = facts;
+      const names = [...new Set(project.keys.filter((key) => isEnvFile(key.file)).map((key) => key.name))].sort();
+      if (names.length === 0) return none('the local env files hold no filled keys now');
+      // Only a deploy that takes its keys from GitHub tells which ones production gets.
+      if (pipeline.deploys.length === 0 || pipeline.secretNames.length === 0) return unknown(ENDS_WITH_SEC_01, names);
+      const shared = names.filter((name) => pipeline.secretNames.includes(name));
+      return shared.length > 0 ? withDetail(unknown(`Production gets keys of the same names. ${ENDS_WITH_SEC_01}`, shared), usesOf(facts, shared)) : pass('the deploy gives production no key of these names');
+    },
   },
   {
     id: 'SEC-10',
     level: 2,
-    title: 'No agent drives a browser signed in as administrator',
+    title: 'No agent works on administrator pages in your browser',
     why: 'The browser can do whatever you can: change secrets, access and payments.',
     next: 'Give the agent a browser profile of its own, without those sign-ins.',
-    run: ask('does an agent use a browser where you are signed in to GitHub, hosting or payments?'),
+    run({ machine }) {
+      if (!machine) return unknown(NEEDS_MACHINE);
+      const { sessions } = machine.traces;
+      if (sessions.admin > 0) return withDetail(fail(['an agent opened administrator pages in your own Chrome']), [`${ofSessions(sessions.admin, sessions)}: ${sessions.adminPages.join(', ')}`]);
+      if (sessions.total >= LATEST) return pass(`no known administrator page was opened in the last ${sessions.total} sessions of this project`);
+      return question('There are too few session logs to see it.');
+    },
   },
   {
     id: 'SEC-11',
@@ -162,7 +258,7 @@ export const security = [
       const found = open.filter((hook) => hook.guard === 'yes').map((hook) => `${hook.place}  goes on when it fails`);
       if (found.length > 0) return fail(found);
       const unclear = open.filter((hook) => hook.guard === 'unknown').map((hook) => hook.place);
-      if (unclear.length > 0) return unknown('The script behind the hook could not be read, so it is not clear whether it guards anything.', unclear);
+      if (unclear.length > 0) return question('The script behind the hook could not be read, so it is not clear whether it guards anything.', unclear);
       return clean(facts, hooks.length === 0 ? 'there are no hooks that decide about commands' : null);
     },
   },
@@ -176,7 +272,11 @@ export const security = [
       if (!facts.machine) return unknown(NEEDS_MACHINE);
       if (facts.claude.broken.length > 0) return unknown(`Could not read ${facts.claude.broken.join(', ')}.`);
       const sandbox = effectiveSandbox(facts.claude.settings);
-      if (sandbox.enabled !== true) return unknown('The sandbox is off. Do agents that read foreign text run in a container or a virtual machine?');
+      if (sandbox.enabled !== true) {
+        const { container, traces } = facts.machine;
+        if (!container && traces.sessions.foreign > 0) return withDetail(fail(['the sandbox is off', 'sessions on this machine read text from outside']), [`${ofSessions(traces.sessions.foreign, traces.sessions)}: ${traces.sessions.kinds.join(', ')}`]);
+        return question('The sandbox is off. Do agents that read foreign text run in a container or a virtual machine?');
+      }
       const found = [];
       if (sandbox.allowUnsandboxedCommands !== false) found.push('sandbox.allowUnsandboxedCommands  is not false');
       if (sandbox.failIfUnavailable !== true) found.push('sandbox.failIfUnavailable  is not true');
@@ -189,13 +289,29 @@ export const security = [
     title: 'No keys lie elsewhere within reach',
     why: 'An agent runs as you: it can read every file you can, whichever project the key belongs to.',
     next: 'Move keys into a password manager or sign-ins that expire. Replace those that were ever printed.',
-    run({ machine }) {
+    run(facts) {
+      const { machine } = facts;
       if (!machine) return unknown(NEEDS_MACHINE);
-      const traces = machine.traces.found.map((t) => `${t.file}  ${t.names.join(', ')}`);
-      const found = [...machine.credentialFiles.map((file) => `${file}  saved sign-in`), ...machine.profileKeys.map((key) => `${at(key)}  ${key.name}`)];
-      if (found.length > 0) return fail([...found, ...traces], traces.length > 0 ? 'Keys in histories and logs may already be switched off: check.' : null);
-      if (traces.length > 0) return unknown('These look like keys. Are they switched off at their providers?', traces);
-      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : pass();
+      let uses = {};
+      try {
+        uses = facts.mentions.uses;
+      } catch {
+        // The keys matter more than who uses them.
+      }
+      const tried = (key) => facts.tried.find((t) => t.file === key.file && t.name === key.name && t.folder === key.folder && t.day >= key.day);
+      const seen = machine.traces.seen.map((key) => ({ ...key, state: tried(key)?.state }));
+      const live = seen.filter((key) => key.state === 'works');
+      const left = seen.filter((key) => key.state !== 'works' && key.state !== 'dead');
+      const names = (keys) => [...new Set(keys.map((key) => `${key.file}  ${key.name}`))].sort();
+      const detail = [
+        ...seenKeys(left, whereToSwitchOff(uses)),
+        ...seenKeys(seen.filter((key) => key.state === 'dead'), () => 'Tried: it no longer works'),
+      ];
+      const canTry = left.filter((key) => key.state === undefined && TRYABLE.includes(key.name)).map(seenKey).sort();
+      const found = [...machine.credentialFiles.map((file) => `${file}  saved sign-in`), ...machine.profileKeys.map((key) => `${at(key)}  ${key.name}`), ...names(live).map((text) => `${text}: tried, it still works`)];
+      if (found.length > 0) return { ...withDetail(fail(found, left.length > 0 ? 'There are more keys in histories and logs. They may already be switched off.' : null), detail), canTry };
+      if (left.length > 0) return { ...withDetail(question('These look like keys. Whether they still work is not known.', names(left)), detail), canTry };
+      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : pass(seen.length > 0 ? 'the keys in histories were tried, and none works' : null);
     },
   },
   {
@@ -226,13 +342,20 @@ export const security = [
   {
     id: 'SEC-16',
     level: 2,
-    title: 'Third-party plugins and skills were reviewed',
+    title: 'Plugins and skills do nothing dangerous',
     why: 'A plugin or a skill can bring hooks and programs that run on your machine.',
-    next: 'Open each folder, look for hooks and programs, and remove what you do not use.',
+    next: 'Look at the named line. Remove the plugin, or report it to its author.',
     run(facts) {
-      const found = facts.claude.settings.flatMap((s) => s.plugins.map((name) => `${s.label}  ${name}`));
+      const found = facts.claude.settings.flatMap((s) => s.plugins.map((name) => [`${s.label}  ${name}`, facts.claude.installed.get(name)?.version].filter(Boolean).join(' ')));
+      const brings = [...new Set(facts.claude.settings.flatMap((s) => s.plugins))].flatMap((name) => {
+        const { events = [], servers = [] } = facts.claude.installed.get(name) ?? {};
+        const parts = [events.length > 0 && `starts programs at ${events.join(', ')}`, servers.length > 0 && `runs the servers ${servers.join(', ')}`].filter(Boolean);
+        return parts.length > 0 ? [`${name}: ${parts.join('; ')}`] : [];
+      });
       if (facts.project.skills.length > 0) found.push(`.claude/skills  with programs: ${facts.project.skills.join(', ')}`);
-      return found.length > 0 ? unknown('Only you know: has somebody read what these run?', found) : clean(facts);
+      // The same name with other content is another plugin.
+      const basis = `${facts.project.skillsState} ${[...facts.claude.installed].map(([name, { commit }]) => `${name} ${commit}`).filter((text) => found.some((line) => line.includes(text.split(' ')[0]))).sort().join(' ')}`.trim();
+      return found.length > 0 ? { ...withDetail(question('The programs of these have to be read.', found), brings), basis } : clean(facts);
     },
   },
   {
@@ -241,7 +364,19 @@ export const security = [
     title: 'Foreign text and keys never meet in one session',
     why: 'A web page, a letter or an issue can hold instructions for the agent. Next to keys, they become dangerous.',
     next: 'Read foreign text in a session that reaches no keys and no production.',
-    run: ask('does one session both read websites, mail or comments and reach keys or production?'),
+    run(facts) {
+      const { machine, project } = facts;
+      if (!machine) return unknown(NEEDS_MACHINE);
+      const { sessions } = machine.traces;
+      const reach = [
+        project.keys.length > 0 && 'keys in the project',
+        machine.credentialFiles.length > 0 && 'a saved sign-in',
+        machine.profileKeys.length > 0 && 'keys in a shell profile',
+        machine.sshKeys.some((key) => key.protection === 'none') && 'an SSH key without a passphrase',
+      ].filter(Boolean);
+      if (sessions.foreign > 0 && reach.length > 0) return withDetail(fail(['sessions read text from outside', `the same sessions could read ${reach.join(', ')}`]), [`${ofSessions(sessions.foreign, sessions)}: ${sessions.kinds.join(', ')}`]);
+      return question('The latest sessions show no such case. Does one session both read websites, mail or comments and reach keys or production?');
+    },
   },
   {
     id: 'SEC-18',
@@ -255,10 +390,15 @@ export const security = [
         ...facts.claude.settings.filter((s) => s.label.startsWith('~') && s.mode === 'bypassPermissions').map((s) => `${s.label}  is the default mode`),
         ...facts.project.bypass.map((hit) => `${at(hit)}  starts without questions`),
         ...(facts.machine?.bypassProfiles ?? []).map((hit) => `${at(hit)}  starts without questions`),
+        ...ownRuns(facts).filter((run) => run.withoutQuestions).map((run) => `${at(run)}  starts by itself, without questions`),
       ];
-      if (found.length > 0) return fail(found);
+      const sessions = facts.machine?.traces.sessions;
+      const seen = sessions?.withoutQuestions > 0 && !facts.machine.container;
+      if (seen) found.push('the session logs of this project  sessions ran without questions');
+      if (found.length > 0) return withDetail(fail(found), seen ? [ofSessions(sessions.withoutQuestions, sessions)] : []);
+      if (sessions?.total >= LATEST && !facts.machine.container) return clean(facts, `none of the last ${sessions.total} sessions of this project ran without questions`);
       const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning was accepted once`);
-      return accepted.length > 0 ? unknown('Only you know: do you still start sessions in this mode outside a container?', accepted) : clean(facts);
+      return accepted.length > 0 ? question('Only you know: do you still start sessions in this mode outside a container?', accepted) : clean(facts);
     },
   },
   {

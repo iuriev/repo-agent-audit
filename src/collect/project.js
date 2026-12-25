@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { SKIPS_QUESTIONS } from './claude.js';
 import { parseJson, readLargeText } from './files.js';
@@ -42,9 +43,17 @@ export function collectProject(project) {
   const bypass = [];
   const lockfiles = [];
   const skills = new Set();
+  const programs = createHash('sha256');
   for (const file of files) {
     const skill = /^\.claude\/skills\/([^/]+)\/.*\.(?:sh|py|js|mjs|cjs|ts|rb)$/.exec(file);
-    if (skill) skills.add(skill[1]);
+    if (skill) {
+      skills.add(skill[1]);
+      try {
+        programs.update(`${file}\0${project.read(file) ?? ''}\0`);
+      } catch {
+        programs.update(`${file}\0`);
+      }
+    }
     if (LOCKFILES[posix.basename(file)]) {
       lockfiles.push(file);
       continue;
@@ -79,6 +88,7 @@ export function collectProject(project) {
     keys,
     bypass,
     skills: [...skills],
+    skillsState: skills.size > 0 ? programs.digest('hex') : '',
     notes,
     installs: lockfiles.map((lockfile) => {
       try {

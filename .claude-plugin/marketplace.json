@@ -1,0 +1,12 @@
+{
+  "name": "repo-agent-audit",
+  "description": "The audit of what an AI coding agent could break in a project.",
+  "owner": { "name": "iuriev" },
+  "plugins": [
+    {
+      "name": "repo-agent-audit",
+      "source": "./",
+      "description": "Shows what an AI coding agent could break in your project, and explains what to do first."
+    }
+  ]
+}

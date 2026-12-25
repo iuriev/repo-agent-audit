@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { Commands } from './commands.js';
+import { SKIPS_QUESTIONS } from './claude.js';
 import { readOwn } from './files.js';
 import { ownFiles } from './git.js';
 import { safeLabel } from './secrets.js';
@@ -30,6 +31,17 @@ const LIMITS_TIME = /\bg?timeout\s+(?:-\S+\s+)*\d/;
 const list = (value) => (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]).map(String);
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const eventsOf = (on) => (isMap(on) ? { ...on } : Object.fromEntries(list(on).map((name) => [name, null])));
+
+/** Where a document says that a restore was tested. Only the place: what a file says is not proof, and may be a trap. */
+function restoreNotes(file, text) {
+  if (!/\.(?:md|txt)$/.test(file)) return [];
+  const lines = text.split('\n');
+  const at = lines.findIndex((line, i) => {
+    const two = `${line} ${lines[i + 1] ?? ''}`;
+    return /\brestor(?:e|ed|ing)\b/i.test(line) && /\b(?:tested|validated|verified|rehearsed|compared)\b/i.test(two);
+  });
+  return at < 0 ? [] : [`${file}:${at + 1}`];
+}
 
 function readWorkflow(file, text) {
   const tree = parseYaml(text);
@@ -183,7 +195,7 @@ function ownRuns(home) {
   }
   const cron = spawnSync('crontab', ['-l'], { cwd: home, encoding: 'utf8', timeout: 5_000 });
   if (cron.status === 0) sources.push({ file: 'crontab', text: cron.stdout });
-  return sources.flatMap(({ file, text }) => runsIn(text).map((run) => ({ file, ...run, line: file === 'crontab' ? run.line : null })));
+  return sources.flatMap(({ file, text }) => runsIn(text).map((run) => ({ file, ...run, ofThisMachine: true, line: file === 'crontab' ? run.line : null })));
 }
 
 function runsIn(text) {
@@ -195,7 +207,7 @@ function runsIn(text) {
     if (glued === '') start = i + 1;
     glued += line.replace(/\\$/, ' ');
     if (line.endsWith('\\') && glued.length < 20_000) return;
-    if (!/^\s*(?:#|\/\/)/.test(glued) && RUNS_AGENT.test(glued)) runs.push({ line: start, steps: LIMITS_STEPS.test(glued), time: LIMITS_TIME.test(glued), strangers: false });
+    if (!/^\s*(?:#|\/\/)/.test(glued) && RUNS_AGENT.test(glued)) runs.push({ line: start, steps: LIMITS_STEPS.test(glued), time: LIMITS_TIME.test(glued), strangers: false, withoutQuestions: SKIPS_QUESTIONS.test(glued) });
     glued = '';
   });
   return runs;
@@ -271,16 +283,19 @@ export function collectPipeline(project, home) {
   } catch {
     broken.push(LOCK);
   }
+  const secretNames = new Set(workflows.flatMap((w) => [...(read(w.file) ?? '').matchAll(/\bsecrets(?:\.|\[['"])([A-Za-z_]\w*)/g)].map(([, name]) => name)));
   const deploys = deployments(workflows, commands);
   const deployFiles = new Set(deploys.map((d) => d.file));
   const deployWorkflows = workflows.filter((w) => deployFiles.has(w.file));
   const pushed = deployWorkflows.filter((w) => 'push' in w.events && !(isMap(w.events.push) && 'tags' in w.events.push && !('branches' in w.events.push)));
   const scripts = [...commands.packages].flatMap(([dir, { scripts: own }]) => [...own].map(([name, text]) => [name, text, dir]));
   const byHand = scripts.filter(([name, text, dir]) => /deploy|release|publish/i.test(name) && commands.explain(text, 0, dir).deploys).map(([name]) => safeLabel(name));
+  const backups = files.filter((file) => /^(?:.*[_.-])?(?:backup|restore|pg_dump)|^backups?\//i.test(file.split('/').slice(/(?:^|\/)backups?\/[^/]+$/i.test(file) ? -2 : -1).join('/')) && /\.(?:md|sh|ya?ml|service|timer|[cm]?[jt]s|py)$/.test(file) && !COPY.test(file) && !/(?:^|\/)(?:changes|archive|node_modules)\//.test(file));
   return {
     truncated: notes.truncated,
     workflows: workflows.map((w) => w.file),
     broken,
+    secretNames: [...secretNames],
     deploys,
     typed: files.some((file) => /(?:^|\/)tsconfig[^/]*\.json$/.test(file)) || files.some((file) => /\.(?:ts|tsx|mts|cts)$/.test(file) && !COPY.test(file)),
     pushed: pushed.map((w) => w.file),
@@ -301,7 +316,9 @@ export function collectPipeline(project, home) {
       ...files.filter((file) => /rollback|roll-back/i.test(posix.basename(file)) && !COPY.test(file)),
       ...scripts.filter(([name]) => /rollback/i.test(name)).map(([name]) => `package.json  ${safeLabel(name)}`),
     ],
-    backups: files.filter((file) => /^(?:.*[_.-])?(?:backup|restore|pg_dump)|^backups?\//i.test(file.split('/').slice(/(?:^|\/)backups?\/[^/]+$/i.test(file) ? -2 : -1).join('/')) && /\.(?:md|sh|ya?ml|service|timer|[cm]?[jt]s|py)$/.test(file) && !COPY.test(file) && !/(?:^|\/)(?:changes|archive|node_modules)\//.test(file)),
+    backups,
+    restoreNotes: backups.flatMap((file) => restoreNotes(file, read(file) ?? '')),
+    backupPlaces: [...new Set(backups.flatMap((file) => [...(read(file) ?? '').matchAll(/(?<![\w/.])([A-Za-z][\w-]{0,40}):[\w/]/g)].map(([, name]) => name)))],
     production: files.filter((file) => /(?:^|\/)(?:docker-)?compose[^/]*\.ya?ml$/.test(file) && /^\s*image:\s*['"]?\S*(?:postgres|postgis|mysql|mariadb|mongo)/im.test(read(file) ?? '')),
   };
 }

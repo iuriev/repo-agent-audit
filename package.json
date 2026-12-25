@@ -4,7 +4,7 @@
   "description": "Shows what an AI coding agent could break in your project, with evidence and the next step. Read-only.",
   "type": "module",
   "bin": { "repo-agent-audit": "src/cli.js" },
-  "files": ["src", "docs"],
+  "files": ["src", "docs", "skills", "agents", ".claude-plugin", ".mcp.json"],
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test" },
   "license": "MIT"
