@@ -1,0 +1,106 @@
+// What the first run on a second, different project got wrong (2026-12-26). Each case was a wrong or an unclear finding there.
+import assert from 'node:assert/strict';
+import { chmodSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { audit } from '../src/audit.js';
+import { toText } from '../src/report.js';
+import { bait, check, commitAll, git, world } from './helpers.js';
+
+const key = bait.plain('a key');
+const env = `API_KEY=${key}\n`;
+const NO_PASSPHRASE = `-----BEGIN OPENSSH PRIVATE KEY-----\n${Buffer.from('openssh-key-v1\0\0\0\0\x04none\0\0\0\x04none\0\0\0\0\0\0\0\x01').toString('base64')}\n-----END OPENSSH PRIVATE KEY-----\n`;
+
+test('SEC-09: a list of production keys in the project counts like the secrets of a workflow', (t) => {
+  const deploy = '.github/workflows/deploy.yml';
+  const viaSsh = `on: push\njobs:\n  deploy:\n    steps:\n      - run: ssh me@host ./deploy.sh\n        env:\n          K: \${{ secrets.VPS_SSH_KEY }}\n          H: \${{ secrets.VPS_HOST }}\n`;
+  const listed = check('SEC-09', world(t, { project: { '.env': env, [deploy]: viaSsh, 'deploy/.env.production.example': 'API_KEY=\nSITE_URL=\n' } }));
+  assert.deepEqual([listed.status, listed.found], ['not checked', ['API_KEY']]);
+  assert.match(listed.note, /^deploy\/\.env\.production\.example lists keys of the same names/);
+  const onServer = check('SEC-09', world(t, { project: { '.env': env, [deploy]: viaSsh } }));
+  assert.deepEqual([onServer.status, onServer.found], ['not checked', ['API_KEY']]);
+  assert.match(onServer.note, /only what opens the server/);
+});
+
+test('SEC-01: the settings file of a PHP program is read, its sample is not', (t) => {
+  const config = (password, phrase) => `<?php\ndefine( 'DB_NAME', 'shop' );\ndefine( 'DB_PASSWORD', '${password}' );\ndefine('AUTH_KEY', '${phrase}');\n`;
+  const real = check('SEC-01', world(t, { project: { 'old/wp-config.php': config(key, bait.plain('salt')) } }));
+  assert.deepEqual([real.status, real.found], ['fail', ['old/wp-config.php:3  DB_PASSWORD', 'old/wp-config.php:4  AUTH_KEY']]);
+  for (const project of [{ 'wp-config-sample.php': config(key, key) }, { 'wp-config.php': config('password_here', 'впишите сюда уникальную фразу') }]) assert.equal(check('SEC-01', world(t, { project })).status, 'pass');
+});
+
+test('SEC-01: a key inside a copied program is said to be perhaps not the owner’s', (t) => {
+  const result = check('SEC-01', world(t, { project: { 'old/wp-content/plugins/maps/maps.php': `x('${bait.github('theirs')}');\n`, 'src/a.js': `x('${bait.github('ours')}');\n` } }));
+  assert.equal(result.found.length, 2);
+  assert.deepEqual(result.detail.map((line) => line.split('  ')[0]), ['old/wp-content/plugins/maps/maps.php']);
+});
+
+test('a key is said to be used only by files of the project, not by what git ignores', (t) => {
+  const dirs = world(t, { project: { '.env': env, '.gitignore': '.env\n.reviews/\n', '.reviews/one.js': 'API_KEY\n', 'notes/change.diff': '+API_KEY\n', 'src/mail.js': 'send(process.env.API_KEY);\n' } });
+  git(dirs.root, 'init', '-q', '-b', 'main');
+  assert.deepEqual(check('SEC-01', dirs).detail, ['API_KEY  used by src/mail.js']);
+});
+
+test('SEC-08: a server written as an address gets the name from the SSH settings, and only its keys are shown', (t) => {
+  const home = { '.ssh/config': 'Host shop-prod 10.1.2.3\n  HostName 10.1.2.3\n  IdentityFile ~/.ssh/shop\nHost blog\n  HostName 10.9.9.9\n  IdentityFile ~/.ssh/blog\n', '.ssh/shop': NO_PASSPHRASE, '.ssh/blog': NO_PASSPHRASE, '.ssh/spare': NO_PASSPHRASE };
+  const result = check('SEC-08', world(t, { home, project: { 'README.md': 'Log in: ssh deploy@10.1.2.3\n' } }));
+  assert.deepEqual(result.found, ['server shop-prod, named in README.md']);
+  assert.deepEqual(result.detail, ['~/.ssh/shop  without a passphrase, the key of shop-prod in ~/.ssh/config', '~/.ssh/spare  without a passphrase']);
+  assert.ok(!JSON.stringify(result).includes('10.1.2.3'));
+});
+
+const gh = (accounts, answers) => `#!/bin/sh
+if [ "$*" = "auth status" ]; then
+${accounts.map(([name, active, scopes]) => `  echo "  ✓ Logged in to github.com account ${name} (keyring)"\n  echo "  - Active account: ${active}"${scopes ? `\n  echo "  - Token scopes: ${scopes}"` : ''}`).join('\n')}
+  exit 0
+fi
+case "$*" in
+${Object.entries(answers).map(([path, body]) => `  "api --hostname github.com --method GET ${path}") echo '${body}';;`).join('\n')}
+  *) echo '{"message":"Not Found","status":"404"}'; exit 1;;
+esac
+`;
+
+function withGh(t, script, project = { 'a.js': '1\n' }) {
+  const dirs = world(t, { project, home: { 'bin/gh': script } });
+  commitAll(dirs.root);
+  git(dirs.root, 'remote', 'add', 'origin', 'git@github.com:acme/shop.git');
+  chmodSync(join(dirs.home, 'bin/gh'), 0o755);
+  const before = process.env.PATH;
+  process.env.PATH = `${dirs.home}/bin:${before}`;
+  try {
+    return audit({ ...dirs, machine: true, github: true });
+  } finally {
+    process.env.PATH = before;
+  }
+}
+const one = (result, id) => result.results.find((r) => r.id === id);
+
+test('SEC-04: a sign-in that GitHub shows no such repository cannot write to it, and the report says who asked', (t) => {
+  const alone = one(withGh(t, gh([['owner', true, null]], {})), 'SEC-04');
+  assert.deepEqual([alone.status, alone.detail], ['pass', ['gh, account owner  its token does not reach acme/shop: GitHub shows it no such repository']]);
+  const two = one(withGh(t, gh([['owner', true, null], ['other', false, "'repo'"]], {})), 'SEC-04');
+  assert.deepEqual([two.status, two.found], ['not checked', ['gh, account other  repo; whether it can write to this repository is not known: GitHub was asked as owner, and that sign-in does not see acme/shop']]);
+  assert.deepEqual(two.detail, alone.detail);
+  const seen = one(withGh(t, gh([['owner', true, null]], { 'repos/acme/shop': '{"default_branch":"main"}' })), 'SEC-04');
+  assert.deepEqual([seen.status, seen.found], ['not checked', ['gh, account owner']]);
+});
+
+test('a question that GitHub left open names the sign-in that asked', (t) => {
+  const deploy = 'on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      ref:\n        required: true\njobs:\n  deploy:\n    steps:\n      - run: scp -r dist me@host:/srv\n';
+  const result = withGh(t, gh([['owner', true, null]], {}), { '.github/workflows/deploy.yml': deploy });
+  for (const id of ['PIPE-03', 'PIPE-05']) assert.match(one(result, id).note, /asked as owner, the account that gh uses now, and that sign-in is shown no repository acme\/shop/, id);
+  assert.match(one(result, 'DEL-02').detail.join(), /last started by hand is not known\. GitHub was asked as owner/);
+});
+
+test('the plain report does not say that agents failed when none has read anything', (t) => {
+  const settings = { enabledPlugins: { 'helper@market': true } };
+  const text = toText(audit({ ...world(t, { home: { '.claude/settings.json': settings } }), machine: true }));
+  assert.match(text, /Does one of these plugins or skills do something dangerous\? Agents can read this for you/);
+  assert.doesNotMatch(text, /Agents could not settle/);
+});
+
+test('a task of this machine is said to be no part of the project', (t) => {
+  const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
+  const dirs = world(t, { home: { 'Library/LaunchAgents/night.plist': plist } });
+  for (const id of ['SEC-18', 'FLEET-01']) assert.match(check(id, dirs).detail.join(), /belongs to this machine, not to this project/, id);
+});

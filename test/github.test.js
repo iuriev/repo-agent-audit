@@ -33,7 +33,7 @@ test('SEC-04: a login with wide scopes counts only where it can write', (t) => {
   assert.deepEqual([at('none').status, at('none').detail], ['pass', ['gh, account other  cannot write to acme/shop, but it can to its other repositories']]);
   assert.equal(at('read').status, 'pass');
   assert.deepEqual([at('write').status, at('write').found], ['fail', ['gh, account other  repo; its role in acme/shop: write']]);
-  assert.equal(at('nonsense').status, 'fail');
+  assert.deepEqual([at('nonsense').status, at('nonsense').question.options.map((o) => o.id)], ['not checked', ['reads', 'writes']]);
 });
 
 test('DEL-03 says where a tested restore is written down, and does not take it for proof', (t) => {

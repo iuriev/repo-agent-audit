@@ -128,5 +128,5 @@ test('GitHub access comes from gh without asking it for the token', (t) => {
   chmodSync(join(dirs.home, 'bin/gh'), 0o755);
   const out = execFileSync(process.execPath, [CLI, dirs.root, '--machine', '--github', '--json'], { env: { ...process.env, HOME: dirs.home, PATH: `${dirs.home}/bin:${process.env.PATH}` }, encoding: 'utf8' });
   const found = JSON.parse(out).results.find((r) => r.id === 'SEC-04');
-  assert.deepEqual([found.status, found.found], ['fail', ['gh, account someone  repo, workflow; whether it can write to this repository is not known']]);
+  assert.deepEqual([found.status, found.found], ['not checked', ['gh, account someone  repo, workflow; whether it can write to this repository is not known']]);
 });

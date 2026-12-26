@@ -68,7 +68,9 @@ that place. It fills a gap and never turns a failure into a pass.
 
 ## What it cannot see
 
-- A key of an unknown format written into code. In env files, settings and shell profiles it is found by its name.
+- A key of an unknown format written into code. In env files, settings, shell profiles and PHP settings files
+  (`wp-config.php`) it is found by its name.
+- A dump of a database lying in the project: it may hold users and their passwords, and is not reported.
 - Folders of downloaded or generated files: `node_modules`, `.next`, `.nuxt`, `.cache`, `.turbo`, `coverage`, `venv`.
 - What a key opens, and whether it still works, except for the two that `--try-keys` knows.
 - Settings managed by your company, and tunnels opened by hand.

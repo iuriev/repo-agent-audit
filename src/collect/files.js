@@ -20,7 +20,7 @@ export class Project {
 
   #walk() {
     const files = [];
-    const notes = { tooLarge: 0, unreadable: 0, truncated: false };
+    const notes = { tooLarge: 0, unreadable: 0, truncated: false, left: [] };
     const queue = [this.root];
     while (queue.length > 0) {
       const dir = queue.pop();

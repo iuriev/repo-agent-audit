@@ -95,6 +95,18 @@ export function findFilledKeys(text) {
   return found;
 }
 
+/** define('NAME', 'value') lines of a PHP settings file such as wp-config.php. */
+export function findDefinedKeys(text) {
+  const found = [];
+  const lineAt = lineCounter(text);
+  for (const match of text.matchAll(/\bdefine\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*,\s*(['"])((?:(?!\3)[^\n])*)\3/g)) {
+    // The file that ships with the program says `password_here` and a sentence of plain words, in any language.
+    const stock = /_here$/i.test(match[4]) || /^\p{L}+(?: \p{L}+){2,}$/u.test(match[4]);
+    if (isSecretName(match[2]) && !stock && classifyValue(match[4]) === 'filled') found.push({ line: lineAt(match.index), name: safeKeyName(match[2]) });
+  }
+  return found;
+}
+
 /** Why a single string (an argument, a header, a permission rule) holds a secret, or null. */
 export function secretKind(text, name = '') {
   const [token] = findTokens(text);

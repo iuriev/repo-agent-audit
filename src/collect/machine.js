@@ -54,10 +54,26 @@ function sshForwards(home) {
   });
 }
 
-/** Names that the owner gave to servers. An address is left out: it says nothing to a reader. */
+const HOST_NAME = /^[A-Za-z][\w.-]{0,60}$/;
+
+/**
+ * Names that the owner gave to servers, each with its address and the key that the settings name for it.
+ * An address is never shown, it says nothing to a reader: it only tells which name a project means by it.
+ */
 function sshHosts(home) {
-  const text = readOwn(join(home, '.ssh/config')) ?? '';
-  return [...text.matchAll(/^\s*Host[ \t=]+(.+)$/gim)].flatMap(([, names]) => names.trim().split(/\s+/)).filter((name) => /^[A-Za-z][\w.-]{0,60}$/.test(name));
+  const hosts = [];
+  let block = [];
+  for (const line of (readOwn(join(home, '.ssh/config')) ?? '').split('\n')) {
+    const [, word, value] = /^\s*(\w+)[ \t=]+(.*?)\s*$/.exec(line) ?? [];
+    if (/^host$/i.test(word ?? '')) {
+      const all = value.split(/\s+/);
+      const addresses = all.filter((name) => /^[\d.:a-f]+$/i.test(name) && /\d/.test(name));
+      block = all.filter((name) => HOST_NAME.test(name)).map((name) => ({ name, addresses: [...addresses], key: null }));
+      hosts.push(...block);
+    } else if (/^hostname$/i.test(word ?? '')) block.forEach((host) => host.addresses.push(value));
+    else if (/^identityfile$/i.test(word ?? '')) block.forEach((host) => (host.key ??= value.replace(/^["']|["']$/g, '').replace(/^\$HOME\//, '~/')));
+  }
+  return hosts;
 }
 
 /** Names of the places that rclone can open from here without asking anybody. */
@@ -174,5 +190,5 @@ export function collectMachine(home, root) {
   const bypassProfiles = PROFILES.flatMap((name) =>
     (readOwn(join(home, name)) ?? '').split('\n').flatMap((line, i) => (/^\s*#/.test(line) || !SKIPS_QUESTIONS.test(line) ? [] : [{ file: `~/${name}`, line: i + 1 }])),
   );
-  return { sshKeys: sshKeys(home), agentKeys: agentKeys(), forwards: sshForwards(home), hosts: sshHosts(home), credentialFiles: credentialFiles(home), profileKeys: profileKeys(home), cloudFolders: cloudFolders(readOwn(join(home, '.config/rclone/rclone.conf')) ?? ''), traces: traces(home, root), bypassProfiles, container: inContainer() };
+  return { sshKeys: sshKeys(home), agentKeys: agentKeys(), forwards: sshForwards(home), hosts: sshHosts(home).map((host) => host.name), hostKeys: sshHosts(home), credentialFiles: credentialFiles(home), profileKeys: profileKeys(home), cloudFolders: cloudFolders(readOwn(join(home, '.config/rclone/rclone.conf')) ?? ''), traces: traces(home, root), bypassProfiles, container: inContainer() };
 }

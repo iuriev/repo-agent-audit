@@ -62,7 +62,8 @@ export function toText({ levels, results, looked, answersBroken, behind }, shown
     list(r.detail);
     said(r);
     if (r.outdated) lines.push('    Your earlier answer is too old, or was about something else.');
-    if (r.question?.text) lines.push(`    ${r.question.text}`);
+    // Without the plugin no agent has read anything yet, so the text must not say that they failed.
+    if (r.question?.text) lines.push(`    ${r.toRead && r.question.ask ? `${r.question.ask} Agents can read this for you: /repo-agent-audit:audit in Claude Code.` : r.question.text}`);
     if (r.question?.step) lines.push(`    ${r.question.text ? 'If you do not know: ' : 'To do: '}${r.question.step}`);
     if (r.canTry.length > 0) lines.push(`    --try-keys asks the providers of ${r.canTry.length} of these whether they still work`);
     if (r.question) for (const o of r.question.options) lines.push(`    --answer ${r.id}=${o.id}@${r.evidence}  ${o.text}`);

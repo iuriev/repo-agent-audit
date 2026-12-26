@@ -63,7 +63,8 @@ evidence of a setting.
   see is asked, but only if the owner can answer at once or after a look at one page. SEC-09 and SEC-13 would need a
   good memory, so they are never asked. "I do not know" is a good answer: the report then names the step that makes it
   known.
-- **A question names the thing**: the server (from `~/.ssh/config`, when the project logs in there), the hosting that
+- **A question names the thing**: the server (from `~/.ssh/config`, when the project logs in there by that name or by
+  its address, with the key that those settings give it), the hosting that
   most files speak of, and for each local key the programs that use it. What has no known name is said to have none.
 - An answer counts for 90 days, and only while the check finds the same as when it was given.
 - An answer fills a gap. It never turns a `fail` into a `pass`. The owner can note that a failure is left on
@@ -125,7 +126,18 @@ SEC-10 fails when an agent opened a known administrator page (GitHub settings, h
 Chrome in the last 5 sessions, and passes when none of 5 did. Any other page is no finding. Another version or commit
 of a plugin has to be read again (SEC-16).
 
-SEC-09 compares names: only a local key whose name the deploy also takes from the secrets of GitHub is of interest.
+SEC-09 compares names: a local key is of interest when the deploy takes a key of that name from the secrets of GitHub,
+or when a list of production keys kept in the project (`.env.production.example`) has it. A deploy that takes from
+GitHub only what opens the server keeps its keys there: then nothing is known, and the check does not pass (changed
+2026-12-26 after the first run on a second project, where it passed wrongly).
+
+SEC-01 also reads `define()` lines of PHP settings files such as `wp-config.php`, not their samples. A key inside a
+copied program (`wp-content/plugins`, `vendor`) still fails, and the report says that it may be its author's.
+
+SEC-04: a sign-in that GitHub shows no such repository cannot write to it. This is known only of the sign-in that
+asked; for any other account the report says who asked and that its role stays unknown. A wide token fails only when
+GitHub names the role of its account here as write or admin; an unknown role is a question with the page that
+settles it (owner's decision, 2026-12-26: the account was not a collaborator, and the failure was false).
 `--try-keys` knows Telegram and PostHog. 401 means dead, 200 and 403 mean that the key works, anything else is no
 answer. The name of an AWS key without its secret near it is no key.
 

@@ -5,7 +5,7 @@ import { Commands } from './commands.js';
 import { SKIPS_QUESTIONS } from './claude.js';
 import { readOwn } from './files.js';
 import { ownFiles } from './git.js';
-import { safeLabel } from './secrets.js';
+import { isSecretName, safeKeyName, safeLabel } from './secrets.js';
 import { LINES, parseYaml } from './yaml.js';
 
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
@@ -262,6 +262,19 @@ function installs(files, read, workflows) {
   return { found, manifests: manifests.length, others: files.filter((file) => /^(?:pyproject\.toml|requirements\.txt|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(?:\.kts)?)$/.test(file)) };
 }
 
+// A list of the keys that production needs, kept beside the code: `.env.production.example`, `prod.env.sample`.
+const PRODUCTION_ENV = /(?:^|\/)(?:\.env\.prod(?:uction)?|prod(?:uction)?\.env)(?:\.[\w-]+)?$/;
+
+/** Names only: the file may be a filled one, and its values are the business of SEC-01. */
+function productionEnv(files, read) {
+  const lists = files.filter((file) => PRODUCTION_ENV.test(file) && !COPY.test(file)).map((file) => ({
+    file,
+    names: [...(read(file) ?? '').matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/gm)].map(([, name]) => name).filter(isSecretName).map(safeKeyName),
+  }));
+  const [first] = lists.filter((list) => list.names.length > 0);
+  return { file: first?.file ?? null, names: [...new Set(lists.flatMap((list) => list.names))] };
+}
+
 export function collectPipeline(project, home) {
   const { files: everything, notes } = project.walk();
   const own = ownFiles(project.root);
@@ -296,6 +309,7 @@ export function collectPipeline(project, home) {
     workflows: workflows.map((w) => w.file),
     broken,
     secretNames: [...secretNames],
+    productionEnv: productionEnv(everything, read),
     deploys,
     typed: files.some((file) => /(?:^|\/)tsconfig[^/]*\.json$/.test(file)) || files.some((file) => /\.(?:ts|tsx|mts|cts)$/.test(file) && !COPY.test(file)),
     pushed: pushed.map((w) => w.file),

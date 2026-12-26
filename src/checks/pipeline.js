@@ -1,5 +1,6 @@
 import { safeLabel } from '../collect/secrets.js';
 import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
+import { OF_THE_MACHINE } from './security.js';
 
 const NEEDS_GITHUB = 'Run again with --machine --github to ask GitHub.';
 const ONLY_ACTIONS = 'Only GitHub Actions is read by this version.';
@@ -10,6 +11,19 @@ function unread({ pipeline }) {
   if (pipeline.broken.length > 0) return unknown('Could not read these files.', pipeline.broken);
   if (pipeline.truncated) return unknown('The project has too many files, some were not read.');
   return null;
+}
+
+/** Why GitHub gave no answer, when that is known: the owner cannot guess which sign-in was used. */
+function unanswered(facts) {
+  let github = null;
+  let repository = null;
+  try {
+    ({ github, repository } = facts);
+  } catch {
+    // Without them the plain sentence has to do.
+  }
+  if (github?.sees === false && github.active && repository) return `GitHub was asked as ${safeLabel(github.active)}, the account that gh uses now, and that sign-in is shown no repository ${repository}. Switch to one that reads it (gh auth switch), or let its token reach this repository, and run again.`;
+  return 'GitHub did not answer. Does the signed-in account see this repository?';
 }
 
 function withGuards(settings) {
@@ -61,7 +75,7 @@ const pipeline = [
       const { pushed } = facts.pipeline;
       if (pushed.length === 0) return unread(facts) ?? none('no push starts a deploy in GitHub Actions');
       if (!facts.looked.github) return unknown(`A push starts a deploy. ${NEEDS_GITHUB}`, pushed);
-      if (!facts.protection) return unknown('GitHub did not tell how the branch is protected. Does the signed-in account see this repository?', pushed);
+      if (!facts.protection) return unknown(`How the branch is protected is not known. ${unanswered(facts)}`, pushed);
       const open = facts.protection.filter((b) => b.strength === 'none');
       if (open.length > 0) return fail(open.map((b) => `${safeLabel(b.name)}  a push deploys, and nothing protects the branch${b.noPlan ? ' (this plan has no protection for a private repository)' : ''}`));
       const some = facts.protection.filter((b) => b.strength === 'some');
@@ -94,7 +108,7 @@ const pipeline = [
       const { judges, owners } = facts.pipeline;
       if (judges.length === 0) return unread(facts) ?? none('no workflows and no git hooks');
       if (!facts.looked.github) return unknown(`Who has to approve a change of these files? ${NEEDS_GITHUB}`, judges);
-      if (!facts.protection) return unknown('GitHub did not tell how the branch is protected.', judges);
+      if (!facts.protection) return unknown(`How the branch is protected is not known. ${unanswered(facts)}`, judges);
       if (facts.protection.some((b) => b.strength === 'none')) return fail(judges.map((file) => `${file}  can be changed without anybody’s approval`));
       return owners && facts.protection.every((b) => b.ownersReview) ? pass('CODEOWNERS covers .github; whether it covers the test settings is yours to look at') : question('The branch is protected. Must a person approve a change of these files?', judges);
     },
@@ -131,6 +145,7 @@ const delivery = [
       const runs = [...facts.rollbackRuns];
       if (runs.length === rollback.length && runs.length > 0 && runs.every(([, day]) => day === '')) return fail(runs.map(([file]) => `${file}  never ended well after a start by hand`));
       const tried = runs.filter(([, day]) => day).map(([file, day]) => `${file}  last ended well on ${day}, started by hand`);
+      if (facts.looked?.github && runs.some(([, day]) => day === null)) tried.push(`When it was last started by hand is not known. ${unanswered(facts)}`);
       return rollback.length > 0
         ? withDetail(question('Something here looks like a rollback. When was it last tried, and does the old code work with the new database?', rollback), tried)
         : question('No rollback was found. How do you return the previous version, and when was that last tried?');
@@ -171,7 +186,7 @@ const fleet = [
         const missing = [!r.steps && 'no limit of turns or money', !r.time && 'no time limit', r.strangers && 'reads the settings and hooks of a stranger’s branch'].filter(Boolean);
         return missing.length > 0 ? [`${at(r)}  ${missing.join(', ')}`] : [];
       });
-      if (bad.length > 0) return fail(bad);
+      if (bad.length > 0) return withDetail(fail(bad), runs.some((r) => r.ofThisMachine) ? [OF_THE_MACHINE] : []);
       return unread(facts) ?? (question(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Does an agent work without you anywhere else: in the cloud, on a schedule, in a loop?${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r))));
     },
   },

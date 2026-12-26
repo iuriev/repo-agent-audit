@@ -8,8 +8,8 @@ const choice = (id, means, text) => ({ id, means, text });
 export const QUESTIONS = {
   'SEC-04': {
     text: 'May the GitHub token on this machine change this repository?',
-    step: 'Open github.com/settings/personal-access-tokens, then the token: under Permissions, Contents must say read-only.',
-    options: [choice('reads', 'pass', 'No, it only reads'), choice('writes', 'fail', 'Yes, it can write')],
+    step: 'For a fine-grained token open github.com/settings/personal-access-tokens, then the token: under Permissions, Contents must say read-only. For any other token open Settings, Collaborators of the repository: its account must not be listed there.',
+    options: [choice('reads', 'pass', 'No, it cannot write: it only reads, or its account has no part here'), choice('writes', 'fail', 'Yes, it can write')],
   },
   'SEC-07': {
     text: 'Can a GitHub App change the code of this repository?',

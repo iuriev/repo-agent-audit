@@ -49,6 +49,14 @@ export function describeProtection(branch, rules) {
   };
 }
 
+/** Whether the sign-in that gh uses is shown this repository at all: true, false, or null when GitHub gave no clear answer. */
+export function seesRepository(repository, home) {
+  if (!repository) return null;
+  const answer = ask(home, `repos/${repository}`);
+  if (!answer.failed) return true;
+  return String(answer.body?.status) === '404' ? false : null;
+}
+
 /** What an account may do in this repository: GitHub is asked by the account in use, no token of another is touched. */
 export function accessOf(repository, home, account) {
   if (!repository || !NAME.test(account)) return null;

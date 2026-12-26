@@ -11,7 +11,7 @@ import { collectIsolation } from './collect/isolation.js';
 import { collectMachine } from './collect/machine.js';
 import { collectPipeline } from './collect/pipeline.js';
 import { collectProject } from './collect/project.js';
-import { accessOf, collectProtection, lastRuns, repositoryHere } from './collect/protection.js';
+import { accessOf, collectProtection, lastRuns, repositoryHere, seesRepository } from './collect/protection.js';
 import { Reader } from './collect/reader.js';
 import { withoutTokens } from './collect/secrets.js';
 import { levelsOf } from './levels.js';
@@ -99,7 +99,7 @@ export function audit({ root, home, machine = false, github = false, answers = t
   const project = new Project(root);
   const facts = lazyFacts({
     project: () => collectProject(project),
-    mentions: () => collectMentions(project, [...new Set([...facts.project.keys.filter((key) => isEnvFile(key.file)), ...(facts.machine?.traces.seen ?? [])].map((key) => key.name).filter((name) => /^\w+$/.test(name)))], facts.machine?.hosts ?? [], (facts.machine?.sshKeys ?? []).map((key) => key.name)),
+    mentions: () => collectMentions(project, [...new Set([...facts.project.keys.filter((key) => isEnvFile(key.file)), ...(facts.machine?.traces.seen ?? [])].map((key) => key.name).filter((name) => /^\w+$/.test(name)))], facts.machine?.hosts ?? [], (facts.machine?.sshKeys ?? []).map((key) => key.name), facts.machine?.hostKeys ?? []),
     git: () => collectGit(project.root),
     claude: () => collectClaude(project, machine ? home : null),
     isolation: () => collectIsolation(project, machine),
@@ -113,7 +113,10 @@ export function audit({ root, home, machine = false, github = false, answers = t
     github: () => {
       if (!machine || !github) return null;
       const found = collectGitHub(home);
-      return { ...found, accounts: found.accounts.map((account) => ({ ...account, access: account.host === 'github.com' ? accessOf(facts.repository, home, account.name) : null })) };
+      const onGitHub = found.accounts.filter((account) => account.host === 'github.com');
+      // With one account there is nothing to choose from, whatever the gh program prints about it.
+      const active = (onGitHub.find((account) => account.active) ?? (onGitHub.length === 1 ? onGitHub[0] : null))?.name ?? null;
+      return { ...found, active, sees: found.installed ? seesRepository(facts.repository, home) : null, accounts: found.accounts.map((account) => ({ ...account, access: account.host === 'github.com' ? accessOf(facts.repository, home, account.name) : null })) };
     },
   });
   let saved = { answers: {}, accepted: {} };

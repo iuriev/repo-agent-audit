@@ -1,12 +1,17 @@
 // Every check takes facts and gives { status, found, note }. Facts hold names and places, never values.
 
 import { isEnvFile } from '../collect/git.js';
+import { COPIED_PROGRAM } from '../collect/project.js';
+import { safeLabel } from '../collect/secrets.js';
 import { LATEST } from '../collect/sessions.js';
 import { TRYABLE } from '../try.js';
 import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
 
 const ENDS_WITH_SEC_01 = 'Whether the values are the same cannot be seen from here. It settles itself when SEC-01 is mended: with test values in the local files there is nothing left to compare.';
+// Secrets of a deploy that get it to the server and say nothing about the keys of the application.
+const REACHES_SERVER = /SSH|HOST|PORT|USER|REGISTRY|DOCKER|GHCR|KUBE|DEPLOY/i;
 const NEEDS_MACHINE = 'Run again with --machine to look at your own files outside the project.';
+export const OF_THE_MACHINE = 'A task under ~ belongs to this machine, not to this project. It counts here too: it runs as you and reaches the same files.';
 const inSettings = (settings, line) => at({ file: settings.label, line });
 const PROTECTION = { none: 'without a passphrase', passphrase: 'with a passphrase', hardware: 'needs the hardware key' };
 
@@ -73,7 +78,8 @@ function ownRuns(facts) {
 function scope({ project }) {
   const { tooLarge, unreadable, truncated } = project.notes;
   if (truncated) return 'the project has too many files, some were not read';
-  const left = [tooLarge && `${tooLarge} too large`, unreadable && `${unreadable} unreadable`].filter(Boolean);
+  const names = project.notes.left.slice(0, 3).join(', ');
+  const left = [tooLarge && `${tooLarge} too large${names ? ` (${names}${tooLarge > 3 ? ' and more' : ''})` : ''}`, unreadable && `${unreadable} unreadable`].filter(Boolean);
   return left.length > 0 ? `files left out: ${left.join(', ')}` : null;
 }
 
@@ -103,7 +109,8 @@ export const security = [
         // Keys found in the files must be shown even when git does not answer.
       }
       const keys = [...facts.project.keys, ...(git?.configKeys ?? [])];
-      if (keys.length > 0) return withDetail(fail(keys.map((key) => `${at(key)}  ${key.name}`), scope(facts)), usesOf(facts, [...new Set(keys.map((key) => key.name))]));
+      const copied = [...new Set(keys.filter((key) => COPIED_PROGRAM.test(key.file)).map((key) => key.file))].map((file) => `${file}  is a copy of somebody else’s program: the key may be its author’s and known to everybody. You cannot replace such a key; take the copy out of the project if nobody needs it`);
+      if (keys.length > 0) return withDetail(fail(keys.map((key) => `${at(key)}  ${key.name}`), scope(facts)), [...usesOf(facts, [...new Set(keys.map((key) => key.name))]), ...copied]);
       if (!git) return unknown('Nothing in the files, but the settings of git could not be read.');
       return scope(facts) ? unknown(`Nothing in what was read, but ${scope(facts)}.`) : pass();
     },
@@ -153,12 +160,23 @@ export const security = [
       if (!github) return unknown('Run again with --machine --github to ask the gh program about its access.');
       const writes = /^(?:repo|public_repo|workflow|delete_repo|admin:.*|write:.*)$/;
       const wide = github.accounts.map((account) => ({ ...account, scopes: (account.scopes ?? []).filter((name) => writes.test(name)), silent: account.scopes === null }));
-      const closed = ({ access }) => access === 'none' || access === 'read';
-      const describe = ({ name, scopes, access }) => `gh, account ${name}  ${scopes.join(', ')}${access ? `; its role in ${repository}: ${access}` : '; whether it can write to this repository is not known'}`;
-      const found = wide.filter((account) => account.scopes.length > 0 && !closed(account)).map(describe);
-      const elsewhere = wide.filter((account) => account.scopes.length > 0 && closed(account)).map((account) => `gh, account ${account.name}  cannot write to ${repository}, but it can to its other repositories`);
-      if (found.length > 0) return withDetail(fail(found), elsewhere);
+      // A sign-in that GitHub shows no such repository cannot write to it. This is known only of the one that asked.
+      const blind = (account) => github.sees === false && account.name === github.active;
+      const closed = (account) => account.access === 'none' || account.access === 'read' || blind(account);
+      const why = github.sees === false && github.active ? `: GitHub was asked as ${github.active}, and that sign-in does not see ${repository}` : '';
+      const describe = ({ name, scopes, access }) => `gh, account ${name}  ${scopes.join(', ')}${access ? `; its role in ${repository}: ${access}` : `; whether it can write to this repository is not known${why}`}`;
+      const canWrite = ({ access }) => access === 'write' || access === 'admin';
+      const open = wide.filter((account) => account.scopes.length > 0 && !closed(account));
+      const found = open.filter(canWrite).map(describe);
+      // A wide token whose account may have no part in this repository proves nothing yet.
+      const unsure = open.filter((account) => !canWrite(account)).map(describe);
+      const elsewhere = [
+        ...wide.filter((account) => account.scopes.length > 0 && closed(account)).map((account) => `gh, account ${account.name}  cannot write to ${repository}, but it can to its other repositories`),
+        ...wide.filter((account) => account.silent && blind(account)).map((account) => `gh, account ${account.name}  its token does not reach ${repository}: GitHub shows it no such repository`),
+      ];
       const silent = [...wide.filter((account) => account.silent && !closed(account)).map((account) => `gh, account ${account.name}`), ...github.tokenInEnvironment];
+      if (found.length > 0) return withDetail(fail(found), [...elsewhere, ...silent.map((text) => `${text}  a fine-grained token does not tell what it may do`)]);
+      if (unsure.length > 0) return withDetail(question(`A token with these rights writes wherever its account may. Whether the account has a part in this repository was not told.${repository ? ` Look at github.com/${repository}/settings/access: an account that is not listed there and does not own the repository cannot write to it.` : ''}`, [...unsure, ...silent]), elsewhere);
       if (silent.length > 0) return withDetail(question('A fine-grained token does not tell what it may do.', silent), elsewhere);
       return withDetail(pass(github.installed ? null : 'the gh program is not installed'), elsewhere);
     },
@@ -211,8 +229,13 @@ export const security = [
       const { machine } = facts;
       const { servers, hosting } = facts.mentions;
       const found = servers.map(({ name, file }) => `server ${name}, named in ${file}`);
+      // A key that the owner's SSH settings give to another server is not a way into this one.
+      const hosts = machine?.hostKeys ?? [];
+      const named = new Set(servers.map(({ name }) => name));
+      const ofServer = (key) => hosts.filter((host) => host.key === key && named.has(host.name)).map((host) => host.name);
+      const ofOthers = (key) => named.size > 0 && ofServer(key).length === 0 && hosts.some((host) => host.key === key);
       const note = hosting ? `The project speaks of ${hosting.name}. The way in without a key: ${hosting.console}.` : 'A way in that needs none of these keys cannot be seen from here.';
-      const keys = (machine?.sshKeys ?? []).map((key) => `${key.name}  ${PROTECTION[key.protection]}`);
+      const keys = (machine?.sshKeys ?? []).filter((key) => !ofOthers(key.name)).map((key) => `${key.name}  ${PROTECTION[key.protection]}${ofServer(key.name).length > 0 ? `, the key of ${ofServer(key.name).map(safeLabel).join(' and ')} in ~/.ssh/config` : ''}`);
       return withDetail(question(note, found), keys);
     },
   },
@@ -226,10 +249,16 @@ export const security = [
       const { project, pipeline } = facts;
       const names = [...new Set(project.keys.filter((key) => isEnvFile(key.file)).map((key) => key.name))].sort();
       if (names.length === 0) return none('the local env files hold no filled keys now');
+      const shared = names.filter((name) => pipeline.secretNames.includes(name));
+      if (shared.length > 0) return withDetail(unknown(`Production gets keys of the same names. ${ENDS_WITH_SEC_01}`, shared), usesOf(facts, shared));
+      // A list of what production needs, kept in the project, names its keys as well as a workflow does.
+      const { file, names: listed } = pipeline.productionEnv;
+      const written = names.filter((name) => listed.includes(name));
+      if (written.length > 0) return withDetail(unknown(`${file} lists keys of the same names for production. ${ENDS_WITH_SEC_01}`, written), usesOf(facts, written));
       // Only a deploy that takes its keys from GitHub tells which ones production gets.
       if (pipeline.deploys.length === 0 || pipeline.secretNames.length === 0) return unknown(ENDS_WITH_SEC_01, names);
-      const shared = names.filter((name) => pipeline.secretNames.includes(name));
-      return shared.length > 0 ? withDetail(unknown(`Production gets keys of the same names. ${ENDS_WITH_SEC_01}`, shared), usesOf(facts, shared)) : pass('the deploy gives production no key of these names');
+      if (!pipeline.secretNames.some((name) => !REACHES_SERVER.test(name))) return unknown(`The deploy takes from GitHub only what opens the server. The keys of production are kept there and cannot be seen from here. ${ENDS_WITH_SEC_01}`, names);
+      return pass('the deploy gives production no key of these names');
     },
   },
   {
@@ -395,7 +424,8 @@ export const security = [
       const sessions = facts.machine?.traces.sessions;
       const seen = sessions?.withoutQuestions > 0 && !facts.machine.container;
       if (seen) found.push('the session logs of this project  sessions ran without questions');
-      if (found.length > 0) return withDetail(fail(found), seen ? [ofSessions(sessions.withoutQuestions, sessions)] : []);
+      const elsewhere = ownRuns(facts).some((run) => run.withoutQuestions) ? [OF_THE_MACHINE] : [];
+      if (found.length > 0) return withDetail(fail(found), [...(seen ? [ofSessions(sessions.withoutQuestions, sessions)] : []), ...elsewhere]);
       if (sessions?.total >= LATEST && !facts.machine.container) return clean(facts, `none of the last ${sessions.total} sessions of this project ran without questions`);
       const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning was accepted once`);
       return accepted.length > 0 ? question('Only you know: do you still start sessions in this mode outside a container?', accepted) : clean(facts);

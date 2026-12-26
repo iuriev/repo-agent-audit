@@ -3,9 +3,13 @@ import { join, posix } from 'node:path';
 import { SKIPS_QUESTIONS } from './claude.js';
 import { parseJson, readLargeText } from './files.js';
 import { isEnvFile } from './git.js';
-import { findFilledKeys, findTokens } from './secrets.js';
+import { findDefinedKeys, findFilledKeys, findTokens } from './secrets.js';
 
 const LOCKFILES = { 'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm', 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
+// Settings files of PHP programs keep their passwords in define() lines.
+const PHP_SETTINGS = /(?:^|\/)(?:wp-config|config|configuration|settings|local[-_]?settings)(?:[-.][\w.-]+)?\.php$/i;
+/** A copy of somebody else's program: a key in it may be its author's, shipped to everybody. */
+export const COPIED_PROGRAM = /(?:^|\/)(?:wp-content\/(?:plugins|themes|mu-plugins)|wp-includes|wp-admin|vendor|third[_-]?party|bower_components)\//;
 const RUNS_COMMANDS = /(?:\.sh|(?:^|\/)package\.json|(?:^|\/)[Mm]akefile|(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml)$/;
 
 function installs(project, lockfile) {
@@ -66,7 +70,10 @@ export function collectProject(project) {
         if (error.code !== 'TOO_LARGE') throw error;
         const names = new Set();
         const read = readLargeText(join(project.root, file), (piece) => findTokens(piece).forEach((hit) => names.add(hit.name)));
-        if (!read) notes.tooLarge += 1;
+        if (!read) {
+          notes.tooLarge += 1;
+          notes.left.push(file);
+        }
         for (const name of names) keys.push({ file, name });
       } catch {
         notes.unreadable += 1;
@@ -77,6 +84,7 @@ export function collectProject(project) {
     const hits = new Map();
     for (const hit of findTokens(text)) hits.set(hit.line, hit);
     if (isEnvFile(file)) for (const hit of findFilledKeys(text)) hits.set(hit.line, hit);
+    if (PHP_SETTINGS.test(file) && !/[-.](?:sample|example|dist|default)\./i.test(posix.basename(file))) for (const hit of findDefinedKeys(text)) hits.set(hit.line, hit);
     for (const hit of [...hits.values()].sort((a, b) => a.line - b.line)) keys.push({ file, ...hit });
     if (RUNS_COMMANDS.test(file) && !file.startsWith('.devcontainer/')) {
       text.split('\n').forEach((line, i) => {
