@@ -27,6 +27,15 @@ export const answersFile = (root, home) => join(home, '.config/repo-agent-audit'
  */
 export const evidenceOf = (id, found, note, basis) => createHash('sha256').update(JSON.stringify([id, [...found].map((text) => text.replace(/:\d+(?= {2}|$)/g, '')).sort(), note, ...(basis ? [basis] : [])])).digest('hex').slice(0, 8);
 
+/** One line of a finding, so that the owner can leave that one on purpose and no other. A line that moved is the same line. */
+export const itemCode = (id, text) => createHash('sha256').update(JSON.stringify([id, 'one', text.replace(/:\d+(?= {2}|$)/g, '')])).digest('hex').slice(0, 8);
+
+/** The day on which the owner left this on purpose, or null. One check can hold several notes: the whole of it, or single lines. */
+export function leftOn(records, code, now) {
+  const list = Array.isArray(records) ? records : records ? [records] : [];
+  return list.find((record) => standing(record, code, now) === 'fresh')?.on ?? null;
+}
+
 const EMPTY = () => ({ schemaVersion: 1, answers: {}, accepted: {} });
 
 export function readAnswers(root, home) {
@@ -94,7 +103,10 @@ export function saveAnswers(root, home, { answers = [], accepted = [], readings 
     delete saved.readings?.[id];
   }
   for (const { id, option, evidence } of answers) saved.answers[id] = { option, evidence, on };
-  for (const { id, evidence } of accepted) saved.accepted[id] = { evidence, on };
+  for (const { id, evidence } of accepted) {
+    const kept = [saved.accepted[id] ?? []].flat().filter((record) => record?.evidence !== evidence);
+    saved.accepted[id] = kept.length > 0 ? [...kept, { evidence, on }] : { evidence, on };
+  }
   for (const { id, option, evidence, places, traits } of readings) saved.readings = { ...saved.readings, [id]: { option, evidence, places, traits, on } };
   if (tried) saved.tried = tried;
   const file = answersFile(root, home);

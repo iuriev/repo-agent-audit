@@ -16,7 +16,8 @@ claude plugin marketplace add iuriev/repo-agent-audit
 claude plugin install repo-agent-audit@repo-agent-audit
 ```
 
-Then type `/repo-agent-audit:audit` in a session. The scanner looks first. Where code can settle a question, two agents
+Then type `/repo-agent-audit:audit` in a session. The scanner looks first. If it finds old keys in your histories whose
+service can tell whether they still work, you are asked before anything is sent. Where code can settle a question, two agents
 read it without knowing of each other, and only what both find, with a file and a line, counts. You are
 asked only what neither can see, and only what you can answer at once or after a look at one page. "I do not know" is a
 good answer: the report then names the step that makes it known. A reading is saved and used again, so the same project gets the same result.
@@ -38,11 +39,11 @@ node repo-agent-audit/src/cli.js path/to/project --machine --github
 | (none) | reads only the project folder |
 | `--machine` | your own files outside it: SSH keys, saved sign-ins, shell history, Claude Code settings and session logs. Also compares the env files of the project's other git working trees |
 | `--github` | with `--machine`: asks the `gh` program what its access allows and how the branch that deploys is protected. Uses the network |
-| `--try-keys` | instead of scanning: asks Telegram and PostHog whether their keys from your histories still work. Each key goes only to its own provider |
+| `--try-keys` | instead of scanning: asks the service that issued each key found in your histories whether it still works. A key goes only to its own service. `--help` lists the kinds of keys it can ask about |
 | `--json` | the result for a program |
 | `--brief` | the same in short, for an agent |
 | `--answer SEC-07=needed@1a2b3c4d` | saves an answer instead of scanning. The report shows the text to copy |
-| `--leave SEC-01@1a2b3c4d` | notes that you know a failure and leave it on purpose. It still fails |
+| `--leave SEC-01@1a2b3c4d` | notes that you know a failure and leave it on purpose. It still fails. With the code of one of its lines (`--json`, `items`), only that line |
 | `--reading ISO-05=everywhere@1a2b3c4d:src/jobs.js:12` | what an agent read in the code. Two have to agree |
 | `--trait SEC-16=sends-out:plugin:a@b/x.sh:12` | with `--reading`: something worth knowing that an agent saw |
 | `--forget SEC-07` | removes all of these |
@@ -72,7 +73,7 @@ that place. It fills a gap and never turns a failure into a pass.
   (`wp-config.php`) it is found by its name.
 - A dump of a database lying in the project: it may hold users and their passwords, and is not reported.
 - Folders of downloaded or generated files: `node_modules`, `.next`, `.nuxt`, `.cache`, `.turbo`, `coverage`, `venv`.
-- What a key opens, and whether it still works, except for the two that `--try-keys` knows.
+- What a key opens, and whether it still works, except for the kinds that `--try-keys` can ask about.
 - Settings managed by your company, and tunnels opened by hand.
 - Whether two agents that agree are right: they can make the same mistake. The report names the lines, so look at them.
 - A key without a known form and without a telling name, when it also looks like an ordinary word.

@@ -1,5 +1,5 @@
 import { DIRECTIONS } from './audit.js';
-import { MAX_LEVEL } from './levels.js';
+import { HOW_TO_READ, LEGEND, MAX_LEVEL } from './levels.js';
 
 /** For Claude: everything it has to say or ask, short enough to arrive whole in one answer of its shell. */
 export function toBrief({ levels, results, looked, answersBroken, behind }, shown = 12) {
@@ -10,8 +10,9 @@ export function toBrief({ levels, results, looked, answersBroken, behind }, show
     answersBroken,
     behind: behind || undefined,
     levels,
-    open: results.filter((r) => !quiet(r)).map(({ id, level, title, why, next, status, found, note, detail, evidence, question, outdated, owner, reading, leftOnPurpose }) => ({
-      id, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, outdated: outdated || undefined, owner, reading, leftOnPurpose: leftOnPurpose ?? undefined,
+    legend: { howToRead: HOW_TO_READ, directions: LEGEND },
+    open: results.filter((r) => !quiet(r)).map(({ id, level, title, why, next, status, found, note, detail, evidence, question, outdated, owner, reading, leftOnPurpose, items }) => ({
+      id, level, title, status, why, next, found: items ? undefined : cut(found), items: items?.slice(0, 40).map((item) => ({ ...item, leftOnPurpose: item.leftOnPurpose ?? undefined })), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, outdated: outdated || undefined, owner, reading, leftOnPurpose: leftOnPurpose ?? undefined,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
     canTry: results.flatMap((r) => r.canTry),
@@ -26,7 +27,9 @@ export function toText({ levels, results, looked, answersBroken, behind }, shown
   for (const direction of DIRECTIONS) {
     const { proven, possible, saidByOwner, readInCode } = levels[direction];
     lines.push(`  ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}`);
+    lines.push(`             ${LEGEND[direction].asks} Now: ${LEGEND[direction].levels[proven]}.${proven < MAX_LEVEL ? ` Level ${proven + 1}: ${LEGEND[direction].levels[proven + 1]}.` : ''}`);
   }
+  lines.push('', `  ${HOW_TO_READ}`);
   const list = (items) => {
     for (const item of items.slice(0, shown)) lines.push(`      ${item}`);
     if (items.length > shown) lines.push(`      and ${items.length - shown} more, see --json`);
@@ -49,7 +52,7 @@ export function toText({ levels, results, looked, answersBroken, behind }, shown
     lines.push('', `  ${r.id}  ${r.title}   (holds back level ${r.level})`);
     said(r);
     if (r.leftOnPurpose) lines.push(`    The owner knows and left it on purpose on ${r.leftOnPurpose}. The danger remains.`);
-    list(r.found);
+    list(r.items ? r.items.map((item) => `${item.text}${item.leftOnPurpose && !r.leftOnPurpose ? `   (left on purpose on ${item.leftOnPurpose})` : ''}`) : r.found);
     list(r.detail);
     lines.push(`    Why:  ${r.why}`, `    Next: ${r.next}`);
     if (r.note) lines.push(`    Note: ${r.note}`);

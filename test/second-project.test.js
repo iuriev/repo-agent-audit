@@ -4,7 +4,8 @@ import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { audit } from '../src/audit.js';
-import { toText } from '../src/report.js';
+import { saveAnswers } from '../src/answers.js';
+import { toBrief, toText } from '../src/report.js';
 import { bait, check, commitAll, git, world } from './helpers.js';
 
 const key = bait.plain('a key');
@@ -103,4 +104,29 @@ test('a task of this machine is said to be no part of the project', (t) => {
   const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
   const dirs = world(t, { home: { 'Library/LaunchAgents/night.plist': plist } });
   for (const id of ['SEC-18', 'FLEET-01']) assert.match(check(id, dirs).detail.join(), /belongs to this machine, not to this project/, id);
+});
+
+test('one line of a failure can be left on purpose while the others stay open', (t) => {
+  const dirs = world(t, { project: { '.env': env, 'old/wp-config.php': `<?php\ndefine('DB_PASSWORD', '${key}');\n` } });
+  const scan = () => audit({ ...dirs, machine: true });
+  const lines = () => one(scan(), 'SEC-01').items;
+  const old = lines().find((item) => item.text.startsWith('old/'));
+  assert.deepEqual(lines().map((item) => item.leftOnPurpose), [null, null]);
+  saveAnswers(dirs.root, dirs.home, { accepted: [{ id: 'SEC-01', evidence: old.code }] });
+  const after = one(scan(), 'SEC-01');
+  assert.deepEqual([after.status, after.leftOnPurpose, after.items.map((item) => Boolean(item.leftOnPurpose))], ['fail', null, [false, true]]);
+  assert.match(toText(scan()), /old\/wp-config\.php:2  DB_PASSWORD   \(left on purpose on \d{4}-\d\d-\d\d\)/);
+  saveAnswers(dirs.root, dirs.home, { accepted: [{ id: 'SEC-01', evidence: lines()[0].code }] });
+  assert.ok(one(scan(), 'SEC-01').leftOnPurpose);
+  saveAnswers(dirs.root, dirs.home, { forget: ['SEC-01'] });
+  assert.deepEqual(lines().map((item) => item.leftOnPurpose), [null, null]);
+});
+
+test('the report explains its directions and levels to somebody who sees it for the first time', (t) => {
+  const result = audit({ ...world(t), machine: true });
+  assert.match(toText(result), /What can an agent reach: keys, servers, production\? Now: /);
+  assert.match(toText(result), /Levels go from 0 to 2, higher is safer/);
+  const { legend } = JSON.parse(toBrief(result));
+  assert.deepEqual(Object.keys(legend.directions), ['security', 'isolation', 'pipeline', 'delivery', 'fleet']);
+  for (const { asks, levels } of Object.values(legend.directions)) assert.ok(asks.endsWith('?') && levels.length === 3);
 });

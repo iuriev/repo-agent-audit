@@ -1,4 +1,4 @@
-import { evidenceOf, readAnswers, standing } from './answers.js';
+import { evidenceOf, itemCode, leftOn, readAnswers, standing } from './answers.js';
 import { isolation } from './checks/isolation.js';
 import { rest } from './checks/pipeline.js';
 import { security } from './checks/security.js';
@@ -76,8 +76,11 @@ function readingOf(id, record, evidence, now, reader) {
 /** Adds what the owner said. An answer fills a gap; it never turns a failure into a pass. */
 function withOwner(result, saved, now, reader) {
   const evidence = evidenceOf(result.id, result.found, result.note, result.basis);
-  const leftOnPurpose = standing(saved.accepted[result.id], evidence, now) === 'fresh' ? saved.accepted[result.id].on : null;
-  if (result.status === 'fail') return { ...result, evidence, leftOnPurpose };
+  const whole = leftOn(saved.accepted[result.id], evidence, now);
+  // Each line can be left on purpose alone: the key of a dead site, and not the live key that fails the same check.
+  const items = result.found.map((text) => ({ text, code: itemCode(result.id, text), leftOnPurpose: whole ?? leftOn(saved.accepted[result.id], itemCode(result.id, text), now) }));
+  const leftOnPurpose = whole ?? (items.length > 0 && items.every((item) => item.leftOnPurpose) ? items.map((item) => item.leftOnPurpose).sort().at(-1) : null);
+  if (result.status === 'fail') return { ...result, evidence, leftOnPurpose, items };
   if (!result.askable) return result;
   const { text, ask, step, options } = QUESTIONS[result.id];
   const question = { text, ask, step, options: options.map(({ id, text: words }) => ({ id, text: words })) };
@@ -92,7 +95,7 @@ function withOwner(result, saved, now, reader) {
   const means = [chosen?.means, reading?.means];
   const status = STATUS[means.includes('fail') ? 'fail' : reading?.means ?? chosen.means];
   const owner = chosen ? { answer: chosen.id, text: chosen.text, on: record.on } : undefined;
-  return { ...result, status, evidence, question, toRead, traits, owner, reading: reading?.shown, leftOnPurpose: status === 'fail' ? leftOnPurpose : null };
+  return { ...result, status, evidence, question, toRead, traits, owner, reading: reading?.shown, leftOnPurpose: status === 'fail' ? leftOnPurpose : null, items: status === 'fail' ? items : undefined };
 }
 
 export function audit({ root, home, machine = false, github = false, answers = true, now = Date.now() }) {

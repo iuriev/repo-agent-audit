@@ -6,7 +6,7 @@ import { DIRECTIONS, audit } from './audit.js';
 import { pluginFolders } from './collect/claude.js';
 import { Project } from './collect/files.js';
 import { Reader } from './collect/reader.js';
-import { tryKeys } from './try.js';
+import { TRYABLE, tryKeys } from './try.js';
 import { toBrief, toText } from './report.js';
 
 const HELP = `repo-agent-audit [folder] [options]
@@ -19,13 +19,15 @@ Shows what an AI coding agent could break in a project. Changes nothing in it, p
   --brief              the same in short, for an agent: what is open, with the questions
   --min security=1     exit with 1 when the proven level is lower
   --no-answers         leave out what you answered before
-  --try-keys           instead of scanning: send the keys found in your histories to their own providers (Telegram,
-                       PostHog) with the question "who am I?", and keep only whether they still work
+  --try-keys           instead of scanning: ask the service that issued each key found in your histories whether it
+                       still works. A key goes only to its own service; only "works" or "dead" is kept.
+                       Kinds it can ask about: ${TRYABLE.map((name) => name.replace(/^an? /, '')).join(', ')}
   --help
 
 To answer a question instead of scanning (the report and --json give the code after @):
   --answer SEC-07=needed@1a2b3c4d    save an answer, it counts for ${VALID_DAYS} days
-  --leave SEC-01@1a2b3c4d            note that you know a failure and leave it on purpose; it still fails
+  --leave SEC-01@1a2b3c4d            note that you know a failure and leave it on purpose; it still fails.
+                                     With the code of one line of it (--json: items), only that line
   --reading ISO-05=everywhere@1a2b3c4d:src/jobs.js:12
                                      what a reading agent found and where; two agents have to agree
   --trait SEC-16=sends-out:plugin:a@b/hooks/x.sh:12

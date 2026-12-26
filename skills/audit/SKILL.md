@@ -30,14 +30,16 @@ only what they can answer at once or after a look at one page.
 1. **Ask how far to look**, with AskUserQuestion. These options and no others:
    - "Everything" (recommended): the project, the owner's own files outside it (SSH keys, saved sign-ins, histories,
      session logs, Claude Code settings) and GitHub. Options: `--machine --github`;
-   - "Everything, and try old keys": the same, and each Telegram or PostHog key found in the histories is sent to its
-     own provider, and to nobody else, with the question "who am I?". Nothing is changed there; the provider may note it;
    - "Only the project": no options.
    Say that values of keys are never shown, only their names and places.
 2. **Scan** with the chosen options and `--brief`. Use the same options in every later run.
    If `answersBroken` is true, say so and skip steps 3 and 4: nothing could be saved.
-3. **Try old keys** only when the owner chose it and `canTry` is not empty: run the scanner with the folder and
-   `--try-keys`, without other options.
+3. **Offer to check old keys**, only when `canTry` is not empty. Never speak of this otherwise: most people have no such
+   keys. Ask with AskUserQuestion. First say what was found, from `canTry`: which kind of key, when and in which folder
+   it was last seen. Then the question: shall the service that issued each of these keys be asked whether it still
+   works? Say in plain words what that means: each key is sent once to the service that issued it and to nobody else;
+   the request only asks whose key it is; nothing is changed there; the service may record the request. Options:
+   "Yes, ask them" and "No". On yes run the scanner with the folder and `--try-keys`, without other options.
 4. **Let agents read.** Skip this step when `toRead` is empty, or when the folder is not the one this session was
    started in: the agents see only that one.
    For each entry of `toRead` start the agent `repo-agent-audit:reader` twice, all of them at the same time. Give both
@@ -62,24 +64,37 @@ only what they can answer at once or after a look at one page.
    - If `outdated` is true, say that the earlier answer is too old or was about something else.
    Save the answers in one command, after the folder: `--answer ID=OPTION@EVIDENCE`, repeated. Then scan again.
 6. **Show the report.** Short, in this order:
-   - the levels, with one sentence on what holds back the lowest;
+   - **the levels**, for somebody who sees this tool for the first time. Begin with `legend.howToRead` in one or two
+     sentences. Then one row for each direction, and never its bare name: the question it answers
+     (`legend.directions`, `asks`), the proven level as "N of 2" with what that level means (`levels[N]`), and what the
+     next level needs (`levels[N + 1]`). Mention "possible" only where it differs from "proven", as "could be N once the
+     open questions are settled". Say in one sentence, not in a column, how many checks rest on the owner's word. Then
+     one sentence on what holds back the lowest;
    - **What is dangerous**: the failures, worst first. For each in plain words: what was found and where, what could
      happen, what to do. Join failures that one step mends; SEC-01 and SEC-09 are always one item. For each key in an env
      file say what it is for and what to do with it, from `detail`. Say what the scanner saw, what agents read in the code
      (`reading`, with the places and `seen`), and what the owner said. Of plugins say "nothing dangerous was found",
-     never "safe". Failures with `leftOnPurpose` come last, in one line;
+     never "safe". Failures with `leftOnPurpose`, and single lines of `items` that have it, come last, in one line each;
    - **What could not be checked**: for each one line with the step that settles it, from `question.step`, otherwise from
      `note` and `next`. Never write that it is fine, and never tell the owner to
      find out where a key comes from: say where and when it was seen, what `detail` advises, and that no more is known;
    - the one thing to do first, and why. Take it from the failures: never from what was not checked, and never from
      "perhaps". Do not advise to replace a key of production only because a local one has the same name: it may be
-     another value, and replacing it can sign every user out. Call something proven only when `found` says it. If a step can hurt users or stop something, say so first.
+     another value, and replacing it can sign every user out. Call something proven only when `found` says it (for a failure the lines are in `items`). If a step can hurt users or stop something, say so first.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not have.
    Offer to pull and scan again, and do not pull by yourself.
-7. **Ask once what stays.** Is there something in the list that the owner needs and knowingly leaves as it is? Options:
-   "No, I will mend it all" and "Yes, I will name it". Save what they name with `--leave ID@EVIDENCE`. Say that it still
-   fails: the danger does not go away because it is known. If there is a way to keep the thing and make it safer, say it.
-   Skip this question when nothing failed or all failures are already left on purpose.
+7. **Ask once what stays**, with checkboxes: AskUserQuestion with `multiSelect: true`. Never ask the owner to type codes
+   or names. Skip this step when nothing failed or everything is already left on purpose.
+   - A choice is one thing that the owner would keep or mend as a whole, in plain words with its place: "the keys of the
+     old WordPress copy in docs/old_site", "the task com.example.night.plist". Lines of `items` that belong together
+     (one file or folder, one task, one key in several places) are one choice. Lines that a live thing and a dead thing
+     share one check for are different choices. Never offer a whole check when its lines differ in this way.
+   - A question takes four choices at most: use one question for each direction, several questions in one call, and a
+     second call if there are still more. The question says: tick what you need and knowingly leave as it is; tick
+     nothing to mend it all.
+   - Save every line of each ticked choice in one command: `--leave ID@CODE`, with the `code` of the line from `items`,
+     repeated. Say that these still fail: the danger does not go away because it is known. If there is a way to keep
+     the thing and make it safer, say it.
 
 ## When the owner comes back later
 
@@ -87,6 +102,6 @@ When the owner says one of these later, save it with one command, after the fold
 
 - a step was done, or they tell how something is: `--answer ID=OPTION@EVIDENCE`. If it is not clear which option they
   mean, ask that one thing. Never choose for them;
-- a failure is known and stays: `--leave ID@EVIDENCE`.
+- a failure is known and stays: `--leave ID@CODE` for each of its lines, with the `code` from `items`.
 
 Both are kept in the owner's home folder, not in the project, and count for 90 days.

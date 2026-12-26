@@ -68,7 +68,11 @@ evidence of a setting.
   most files speak of, and for each local key the programs that use it. What has no known name is said to have none.
 - An answer counts for 90 days, and only while the check finds the same as when it was given.
 - An answer fills a gap. It never turns a `fail` into a `pass`. The owner can note that a failure is left on
-  purpose: the report says so, and the check still fails.
+  purpose: the report says so, and the check still fails. The note can be for one line of a failure (changed
+  2026-12-26): the key of a dead site is left, the live key that fails the same check is not. The plugin asks this
+  with checkboxes, one for each thing, never by asking for codes.
+- The report explains itself: each direction as the question it answers, each level in words, and how to read
+  "proven" and "possible" (changed 2026-12-26: a first reader did not know what the names and numbers meant).
 
 ## Levels
 
@@ -138,7 +142,8 @@ SEC-04: a sign-in that GitHub shows no such repository cannot write to it. This 
 asked; for any other account the report says who asked and that its role stays unknown. A wide token fails only when
 GitHub names the role of its account here as write or admin; an unknown role is a question with the page that
 settles it (owner's decision, 2026-12-26: the account was not a collaborator, and the failure was false).
-`--try-keys` knows Telegram and PostHog. 401 means dead, 200 and 403 mean that the key works, anything else is no
+`--try-keys` knows Telegram and PostHog. The plugin speaks of it only after a scan that found such a key, and names
+what was found: somebody without these keys is never asked about them (changed 2026-12-26). 401 means dead, 200 and 403 mean that the key works, anything else is no
 answer. The name of an AWS key without its secret near it is no key.
 
 Counts and dates are a separate `detail` of a finding. An answer does not depend on them: they change by themselves.
