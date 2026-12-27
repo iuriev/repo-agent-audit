@@ -162,6 +162,8 @@ A script that prepares working trees is not proof that each gets its own databas
 real trees were compared (`--machine`). Values are compared in memory, only the variable names are shown.
 Files that git ignores are left out, except env files and the local Claude Code settings: sandboxes and build
 output are copies of the project. ISO-01 cannot see a command an agent types by itself.
+A name looked up inside a container (`docker exec`, `docker compose exec`, `podman exec`, `kubectl exec`) matches only
+the processes of that container, so ISO-01 does not count it. Two agents that share one container are not seen here.
 
 ### Pipeline
 

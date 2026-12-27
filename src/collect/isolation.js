@@ -15,6 +15,9 @@ const BY_NAME = /(?:^|[\s;&|('"`])(?:pkill|killall|taskkill\s+.*\/im)\b/i;
 const BY_PORT = /\blsof\b.*\|.*\bkill\b|\bkill\b[^|;]*(?:\$\(|`)\s*(?:lsof|fuser)\b|\bfuser\s+(?:-\w+\s+)*-\w*k|\bkill-port\b/;
 const EVERY_CONTAINER = /\bdocker\s+(?:container\s+)?(?:stop|kill|rm)\b[^|;]*(?:\$\(|`)\s*docker\s+(?:container\s+)?(?:ps|ls)\b/;
 const OWN = /\bpkill\b[^;&|]*(?:\s-P\b|\$\{?(?:PWD|ROOT|PROJECT_DIR|REPO_ROOT)\b)/;
+// A name looked up inside a container matches only the processes of that container, written as a command or as
+// arguments: `docker exec app pkill node`, spawn('docker', ['exec', name, 'pkill', '-f', MARKER]).
+const IN_CONTAINER = /\b(?:docker(?:['",\s]+compose)?|podman|kubectl)['",\s[]+exec\b[^;&|]*\b(?:pkill|killall)\b/;
 const RUNS = /\b(?:exec|spawn|execa|system|run|popen|call|check_call|check_output)\w*\s*\(|\$`/i;
 
 /** What a command would stop without asking whose it is, or null. */
@@ -22,7 +25,7 @@ export function strangersStopped(line) {
   if (COMMENT.test(line) || OWN.test(line)) return null;
   if (EVERY_CONTAINER.test(line)) return 'stops every container';
   if (BY_PORT.test(line)) return 'stops whatever holds a port';
-  return BY_NAME.test(line) ? 'stops processes by name' : null;
+  return BY_NAME.test(line) && !IN_CONTAINER.test(line) ? 'stops processes by name' : null;
 }
 
 const scriptsOf = (manifest) => Object.entries(manifest?.scripts ?? {}).filter(([, command]) => typeof command === 'string');

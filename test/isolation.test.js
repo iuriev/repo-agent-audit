@@ -11,12 +11,16 @@ const cases = (id, table) => {
 const dev = (command, more = {}) => ({ 'package.json': { scripts: { dev: command } }, ...more });
 
 test('ISO-01: a stranger is told from an own process', () => {
-  for (const line of ['pkill node', 'sudo killall -9 node', 'lsof -ti:3000 | xargs kill -9', 'kill $(lsof -t -i:3000)', 'fuser -k 3000/tcp', 'npx kill-port 3000', 'docker stop $(docker ps -q)', 'cd "$ROOT" && pkill node']) assert.ok(strangersStopped(line), line);
+  for (const line of ['pkill node', 'sudo killall -9 node', 'lsof -ti:3000 | xargs kill -9', 'kill $(lsof -t -i:3000)', 'fuser -k 3000/tcp', 'npx kill-port 3000', 'docker stop $(docker ps -q)', 'cd "$ROOT" && pkill node', 'docker exec app true && pkill node', 'docker exec app ls; killall node', 'docker exec app sh -c "kill $(lsof -t -i:3000)"']) assert.ok(strangersStopped(line), line);
   for (const line of ['kill "$PID"', 'kill %1', 'pkill -P $$', 'pkill -f "$PWD/server.js"', '# pkill node', 'docker compose down', 'lsof -i :3000', 'npm run skill']) assert.equal(strangersStopped(line), null, line);
+});
+test('ISO-01: a name looked up inside a container stays in that container', () => {
+  for (const line of ['docker exec app pkill -f marker', 'docker compose exec web killall node', 'podman exec app pkill node', 'kubectl exec pod -- pkill node', "spawnSync('docker', ['exec', names.container, 'pkill', '-f', MARKER]);"]) assert.equal(strangersStopped(line), null, line);
 });
 cases('ISO-01', [
   ['in a package script', { 'package.json': { scripts: { stop: 'kill-port 3000' } } }, 'fail'],
   ['started from code', { 'a.mjs': "execSync('pkill node');\n" }, 'fail'],
+  ['started from code inside a container', { 'a.mjs': "spawnSync('docker', ['exec', name, 'pkill', '-f', MARKER]);\n" }, 'pass'],
   ['a guard that names the command', { 'guard.py': 'BLOCKED = ["pkill", "killall"]\n' }, 'pass'],
   ['a document that names the command', { 'README.md': 'Never run pkill node\n' }, 'pass'],
 ]);
