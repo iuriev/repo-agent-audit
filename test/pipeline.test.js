@@ -30,6 +30,10 @@ test('the reader understands what workflows use, and refuses the rest', () => {
 
 const CI = { '.github/workflows/ci.yml': `name: CI\non: push\njobs:\n${job('checks', ['run: npm run all'])}` };
 const AFTER_CI = 'on:\n  workflow_run:\n    workflows: [CI]\n';
+const BY_HAND = 'on:\n  workflow_dispatch:\n';
+const BACK = 'run: scp -r /srv/releases/previous me@host:/srv';
+const CHECKED = flow(job('ship', ['run: npm run all', SHIP]));
+const back = (steps, head = BY_HAND) => ({ '.github/workflows/rollback.yml': `name: Rollback\n${head}permissions: {}\njobs:\n${job('rollback', steps)}` });
 cases('PIPE-01', [
   ['no workflows', {}, 'not applicable'],
   ['a deploy with no checks', { ...manifest, ...flow(job('ship', [SHIP])) }, 'fail'],
@@ -58,6 +62,12 @@ cases('PIPE-01', [
   ['another CI', { '.gitlab-ci.yml': 'a: 1\n' }, 'not checked'],
   ['another workflow that must be green first', { ...manifest, ...CI, ...flow(job('ship', [SHIP], "    if: github.event.workflow_run.conclusion == 'success'\n"), AFTER_CI) }, 'pass'],
   ['another workflow, red or green', { ...manifest, ...CI, ...flow(job('ship', [SHIP]), AFTER_CI) }, 'fail'],
+  ['a rollback that a person starts and that takes no code', { ...manifest, ...CHECKED, ...back([BACK]) }, 'pass'],
+  ['a rollback that a push starts', { ...manifest, ...CHECKED, ...back([BACK], 'on:\n  push:\n    branches: [main]\n') }, 'fail'],
+  ['a rollback that a schedule starts too', { ...manifest, ...CHECKED, ...back([BACK], 'on:\n  workflow_dispatch:\n  schedule:\n    - cron: "0 3 * * *"\n') }, 'fail'],
+  ['a rollback that takes the code', { ...manifest, ...CHECKED, ...back(['uses: actions/checkout@v4', BACK]) }, 'fail'],
+  ['a rollback that clones the code', { ...manifest, ...CHECKED, ...back(['run: git clone https://example.com/a.git', BACK]) }, 'fail'],
+  ['a deploy that a person starts is still a deploy', { ...manifest, ...flow(job('ship', [SHIP]), BY_HAND) }, 'fail'],
 ]);
 
 const deps = { dependencies: { a: '^1.0.0' } };

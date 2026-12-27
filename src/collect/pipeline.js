@@ -18,6 +18,8 @@ const INSTRUCTIONS = /^(?:(?:\.claude\/)?CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.gith
 
 const DEPLOY_ACTION = /(?:ssh-action|scp-action|ssh-deploy|rsync|deploy|vercel-action|gh-pages)/i;
 const NAMED_DEPLOY = /\bdeploy(?:ment)?\b(?!.*\b(?:check|test|preview)\b)/i;
+const NAMED_RETURN = /\broll-?back\b/i;
+const TAKES_CODE = /\bgit\s+(?:clone|fetch|pull|checkout)\b|\bdocker\s+(?:build|push)\b/;
 // A condition with one of these runs a job although a job it needs is red.
 const EVEN_IF_RED = /always\(\)|failure\(\)|!\s*cancelled\(\)/;
 // Text that a stranger writes: titles, bodies, branch names, commit messages.
@@ -129,7 +131,16 @@ function deployments(workflows, commands) {
     return facts;
   };
 
+  // A rollback that only a person starts and that takes no code brings nothing new: the release it returns to passed
+  // its checks when it was deployed, and the checks of today would judge other code.
+  const returnsOnly = (workflow) => {
+    const events = Object.keys(workflow.events);
+    return NAMED_RETURN.test(`${posix.basename(workflow.file)} ${workflow.name}`) && events.length > 0 && events.every((event) => event === 'workflow_dispatch') &&
+      workflow.jobs.every((job) => !job.calls && job.steps.every((step) => !step.uses && !TAKES_CODE.test(step.run)));
+  };
+
   return workflows.flatMap((workflow) => {
+    if (returnsOnly(workflow)) return [];
     const onlyCalled = Object.keys(workflow.events).every((event) => event === 'workflow_call');
     const named = NAMED_DEPLOY.test(`${posix.basename(workflow.file)} ${workflow.name}`);
     const jobs = workflow.jobs.map((job) => ({ job, facts: allOf(job) }));

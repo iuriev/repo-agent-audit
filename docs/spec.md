@@ -178,6 +178,9 @@ waits for it and its failure is not ignored; a command it cannot look into (`mak
 answer "not checked". Actions made by GitHub itself are not foreign code, and an action is fixed by a commit or by
 `.github/workflows/actions.lock` (docs.github.com, 2026-12-24). Only GitHub Actions is read.
 A step with its own condition may be skipped while the job stays green, so its checks are "not checked".
+A rollback is not a deploy: a workflow named for a rollback that only `workflow_dispatch` starts, that uses no action
+and takes no code (`git clone`, `docker build`) brings nothing new, so no checks are asked of it. Started by a push
+or a schedule, or with a checkout, it is judged as a deploy.
 
 ### Delivery
 
