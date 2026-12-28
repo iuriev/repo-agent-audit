@@ -31,9 +31,10 @@ only what they can answer at once or after a look at one page.
 
 1. **Ask how far to look**, with AskUserQuestion. These options and no others:
    - "Everything" (recommended): the project, the owner's own files outside it (SSH keys, saved sign-ins, histories,
-     session logs, Claude Code settings) and GitHub. Options: `--machine --github`;
+     session logs, Claude Code settings) and GitHub. Options: `--machine --github --try-write`;
    - "Only the project": no options.
-   Say that values of keys are never shown, only their names and places.
+   Say that values of keys are never shown, only their names and places, and that GitHub is asked once with each
+   saved token whether it may write: the request holds nothing, so nothing can change in the repository.
 2. **Scan** with the chosen options and `--brief`. Use the same options in every later scan of this run.
    The scanner remembers nothing between two scans. Keep a list of what this run has learned, and add all of it to
    every later scan, after the options: each `--tried`, `--reading`, `--trait` and `--answer`. A scan without them

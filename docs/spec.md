@@ -34,7 +34,8 @@ It is not a code-quality score. A linter config or a README badge does not raise
 5. **Nothing leaves the machine by default.** GitHub is asked only with `--github`. A key found in a history is sent
    to its own provider only with `--try-keys`, after the owner agreed (approved 2026-12-25). The report gets only "works" or
    "dead", with a code that names the key by its kind and place; `--tried` gives that back to a later scan of the same
-   run, so that no key is sent twice. Files outside the project
+   run, so that no key is sent twice. A request to write goes to GitHub only with `--try-write`, and it is one that
+   cannot change anything. Files outside the project
    are read only with `--machine`.
 6. **"Not checked" is never shown as "fine".** So is anything that failed to run.
 
@@ -166,6 +167,13 @@ When the sign-in that asked is shown no such repository, PIPE-03, PIPE-05 and DE
 token that names no scopes is taken for a fine-grained one, which is shown only the repositories chosen for it, and
 the page that adds one is named; any other account signed in to `gh` is given with its `gh auth switch --user`, and
 with none `gh auth login` (2026-12-28).
+`--try-write` (2026-12-28, the owner asked why the plugin cannot see this itself): a fine-grained token tells nobody
+what it may do, and GitHub shows the role of its account, not the rights of the token. So each token that names no
+scopes, of every sign-in of `gh` and of the environment, asks GitHub to make a commit without a tree. 403 "not
+accessible by personal access token" means that it cannot write (seen), 422 that it can (expected, not yet seen with
+a real token), 404 that it is not shown the repository, when another sign-in is. Anything else is no answer, and the
+question to the owner stays. The saved token of a sign-in is asked from `gh`, kept in memory and given only to `gh`.
+It tells of the code alone: a token may still change settings, secrets or runs of workflows.
 `--try-keys` knows Telegram and PostHog. The plugin speaks of it only after a scan that found such a key, and names
 what was found: somebody without these keys is never asked about them (changed 2026-12-26). 401 means dead, 200 and 403 mean that the key works, anything else is no
 answer. The name of an AWS key without its secret near it is no key.

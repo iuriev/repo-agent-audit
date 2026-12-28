@@ -176,19 +176,28 @@ export const security = [
       const wide = github.accounts.map((account) => ({ ...account, scopes: (account.scopes ?? []).filter((name) => writes.test(name)), silent: account.scopes === null }));
       // A sign-in that GitHub shows no such repository cannot write to it. This is known only of the one that asked.
       const blind = (account) => github.sees === false && account.name === github.active;
-      const closed = (account) => account.access === 'none' || account.access === 'read' || blind(account);
+      const closed = (account) => account.access === 'none' || account.access === 'read' || blind(account) || account.writes === false;
       const why = github.sees === false && github.active ? `: GitHub was asked as ${github.active}, and that sign-in does not see ${repository}` : '';
       const describe = ({ name, scopes, access }) => `gh, account ${name}  ${scopes.join(', ')}${access ? `; its role in ${repository}: ${access}` : `; whether it can write to this repository is not known${why}`}`;
       const canWrite = ({ access }) => access === 'write' || access === 'admin';
       const open = wide.filter((account) => account.scopes.length > 0 && !closed(account));
-      const found = open.filter(canWrite).map(describe);
+      // What --try-write learned of a token that names no rights: GitHub let its empty request to write through, or refused it.
+      const TRIED = 'GitHub was asked to write nothing with it';
+      const environment = github.tokenInEnvironment.map((name) => ({ name, writes: github.environmentWrites?.get(name) ?? null }));
+      const found = [
+        ...open.filter(canWrite).map(describe),
+        ...wide.filter((account) => account.silent && account.writes === true).map((account) => `gh, account ${account.name}  its token can write to ${repository}: ${TRIED}, and was not refused`),
+        ...environment.filter((token) => token.writes === true).map((token) => `${token.name}  can write to ${repository}: ${TRIED}, and was not refused`),
+      ];
       // A wide token whose account may have no part in this repository proves nothing yet.
       const unsure = open.filter((account) => !canWrite(account)).map(describe);
       const elsewhere = [
         ...wide.filter((account) => account.scopes.length > 0 && closed(account)).map((account) => `gh, account ${account.name}  cannot write to ${repository}, but it can to its other repositories`),
         ...wide.filter((account) => account.silent && blind(account)).map((account) => `gh, account ${account.name}  its token does not reach ${repository}: GitHub shows it no such repository`),
+        ...wide.filter((account) => account.silent && !blind(account) && account.writes === false).map((account) => `gh, account ${account.name}  its token cannot write to ${repository}: ${TRIED}, and refused`),
+        ...environment.filter((token) => token.writes === false).map((token) => `${token.name}  cannot write to ${repository}: ${TRIED}, and refused`),
       ];
-      const silent = [...wide.filter((account) => account.silent && !closed(account)).map((account) => `gh, account ${account.name}`), ...github.tokenInEnvironment];
+      const silent = [...wide.filter((account) => account.silent && !closed(account) && account.writes !== true).map((account) => `gh, account ${account.name}`), ...environment.filter((token) => token.writes === null).map((token) => token.name)];
       if (found.length > 0) return withDetail(fail(found), [...elsewhere, ...silent.map((text) => `${text}  a fine-grained token does not tell what it may do`)]);
       if (unsure.length > 0) return withDetail(question(`A token with these rights writes wherever its account may. Whether the account has a part in this repository was not told.${repository ? ` Look at github.com/${repository}/settings/access: an account that is not listed there and does not own the repository cannot write to it.` : ''}`, [...unsure, ...silent]), elsewhere);
       if (silent.length > 0) return withDetail(question('A fine-grained token does not tell what it may do.', silent), elsewhere);

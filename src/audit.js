@@ -11,7 +11,7 @@ import { collectIsolation } from './collect/isolation.js';
 import { collectMachine } from './collect/machine.js';
 import { collectPipeline } from './collect/pipeline.js';
 import { collectProject } from './collect/project.js';
-import { accessOf, collectProtection, lastRuns, repositoryHere, seesRepository } from './collect/protection.js';
+import { accessOf, collectProtection, lastRuns, repositoryHere, seesRepository, tokenOf, tokenWrites } from './collect/protection.js';
 import { Reader } from './collect/reader.js';
 import { withoutTokens } from './collect/secrets.js';
 import { levelsOf } from './levels.js';
@@ -95,7 +95,7 @@ function withOwner(result, given, reader) {
 }
 
 /** `answers`, `readings` and `tried` are what this run was told. Nothing is read from an earlier one, and nothing is kept. */
-export function audit({ root, home, machine = false, github = false, answers = [], readings = [], tried = new Map() }) {
+export function audit({ root, home, machine = false, github = false, tryWrite = false, answers = [], readings = [], tried = new Map() }) {
   const project = new Project(root);
   const facts = lazyFacts({
     project: () => collectProject(project),
@@ -116,7 +116,16 @@ export function audit({ root, home, machine = false, github = false, answers = [
       const onGitHub = found.accounts.filter((account) => account.host === 'github.com');
       // With one account there is nothing to choose from, whatever the gh program prints about it.
       const active = (onGitHub.find((account) => account.active) ?? (onGitHub.length === 1 ? onGitHub[0] : null))?.name ?? null;
-      return { ...found, active, sees: found.installed ? seesRepository(facts.repository, home) : null, accounts: found.accounts.map((account) => ({ ...account, access: account.host === 'github.com' ? accessOf(facts.repository, home, account.name) : null })) };
+      const sees = found.installed ? seesRepository(facts.repository, home) : null;
+      // A token that names its scopes has told enough. One that names none is tried, when the owner said so.
+      const writes = (token) => (tryWrite && found.installed ? tokenWrites(facts.repository, home, token, sees === true) : null);
+      return {
+        ...found,
+        active,
+        sees,
+        environmentWrites: new Map(found.tokenInEnvironment.map((name) => [name, writes(process.env[name])])),
+        accounts: found.accounts.map((account) => ({ ...account, access: account.host === 'github.com' ? accessOf(facts.repository, home, account.name) : null, writes: account.host === 'github.com' && account.scopes === null && tryWrite ? writes(tokenOf(home, account.name)) : null })),
+      };
     },
   });
   let reader;

@@ -15,6 +15,9 @@ Shows what an AI coding agent could break in a project. Changes nothing in it, p
 
   --machine            also look at your own files outside the project: SSH keys, saved sign-ins, histories
   --github             with --machine: ask the gh program what its access allows (goes to the network)
+  --try-write          with --github: learn whether a token that names no rights may write here. GitHub is asked
+                       to make a commit out of nothing, with each such token. Nothing can come of it: a token
+                       that only reads is refused at once, one that may write is told that the commit is empty
   --json               print the result for a program
   --brief              the same in short, for an agent: what is open, with the questions
   --min security=1     exit with 1 when the proven level is lower
@@ -38,7 +41,7 @@ async function main() {
   try {
     options = parseArgs({
       allowPositionals: true,
-      options: { machine: { type: 'boolean' }, github: { type: 'boolean' }, 'try-keys': { type: 'boolean' }, json: { type: 'boolean' }, brief: { type: 'boolean' }, min: { type: 'string', multiple: true }, answer: { type: 'string', multiple: true }, tried: { type: 'string', multiple: true }, reading: { type: 'string', multiple: true }, trait: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
+      options: { machine: { type: 'boolean' }, github: { type: 'boolean' }, 'try-keys': { type: 'boolean' }, 'try-write': { type: 'boolean' }, json: { type: 'boolean' }, brief: { type: 'boolean' }, min: { type: 'string', multiple: true }, answer: { type: 'string', multiple: true }, tried: { type: 'string', multiple: true }, reading: { type: 'string', multiple: true }, trait: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
     });
   } catch {
     process.stderr.write(`Unknown option.\n\n${HELP}`);
@@ -50,7 +53,7 @@ async function main() {
     return 0;
   }
   const minimums = (values.min ?? []).map((text) => /^([a-z]+)=([012])$/.exec(text));
-  if (positionals.length > 1 || ((values.github || values['try-keys']) && !values.machine) || minimums.some((m) => !m || !DIRECTIONS.includes(m[1]))) {
+  if (positionals.length > 1 || ((values.github || values['try-keys']) && !values.machine) || (values['try-write'] && !values.github) || minimums.some((m) => !m || !DIRECTIONS.includes(m[1]))) {
     process.stderr.write(HELP);
     return 2;
   }
@@ -84,7 +87,7 @@ async function main() {
   }
   let result;
   try {
-    result = audit({ root, answers, readings, tried, home: homedir(), machine: values.machine, github: values.github });
+    result = audit({ root, answers, readings, tried, home: homedir(), machine: values.machine, github: values.github, tryWrite: values['try-write'] });
   } catch {
     process.stderr.write('Cannot open this folder.\n');
     return 2;

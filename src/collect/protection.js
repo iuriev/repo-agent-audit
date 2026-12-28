@@ -64,6 +64,39 @@ export function accessOf(repository, home, account) {
   return !answer.failed && ['none', 'read', 'write', 'admin'].includes(answer.body?.permission) ? answer.body.permission : null;
 }
 
+const TOKEN_NAMES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
+
+/** The saved token of one sign-in, for `tokenWrites` alone: it stays in memory and is never printed. */
+export function tokenOf(home, account) {
+  if (!NAME.test(account)) return null;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !TOKEN_NAMES.includes(name)));
+  const result = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com', '--user', account], { cwd: home, env, encoding: 'utf8', timeout: 20_000 });
+  const token = result.error || result.status !== 0 ? '' : result.stdout.trim();
+  return /^\S+$/.test(token) ? token : null;
+}
+
+/**
+ * Whether a token may write the code of this repository: true, false, or null when GitHub gave no clear answer.
+ * Only with --try-write. It asks GitHub to make a commit out of nothing, which cannot be made, so nothing changes:
+ * a token that only reads is refused with 403 (seen 2026-12-28), one that may write gets as far as 422.
+ * `seen` says that another sign-in is shown the repository: then 404 means that this token is not.
+ */
+export function tokenWrites(repository, home, token, seen = false) {
+  if (!repository || !token) return null;
+  const result = spawnSync('gh', ['api', '--hostname', 'github.com', '--method', 'POST', `repos/${repository}/git/commits`, '--input', '-'], { cwd: home, env: { ...process.env, GH_TOKEN: token }, input: '{}', encoding: 'utf8', timeout: 20_000, maxBuffer: 20_000_000 });
+  if (result.error) return null;
+  let body;
+  try {
+    body = JSON.parse(result.stdout);
+  } catch {
+    return null;
+  }
+  const status = String(body?.status);
+  if (status === '422') return true;
+  if (status === '403' && /not accessible by/i.test(body?.message ?? '')) return false;
+  return status === '404' && seen ? false : null;
+}
+
 export function repositoryHere(root, home) {
   let url;
   try {

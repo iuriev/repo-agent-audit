@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync } from 'node:fs';
+import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { audit } from '../src/audit.js';
@@ -34,6 +34,58 @@ test('SEC-04: a login with wide scopes counts only where it can write', (t) => {
   assert.equal(at('read').status, 'pass');
   assert.deepEqual([at('write').status, at('write').found], ['fail', ['gh, account other  repo; its role in acme/shop: write']]);
   assert.deepEqual([at('nonsense').status, at('nonsense').question.options.map((o) => o.id)], ['not checked', ['reads', 'writes']]);
+});
+
+// Two sign-ins with tokens that name no rights. The token of each decides what GitHub says to a commit made of nothing.
+const ghTries = (replies) => `#!/bin/sh
+case "$*" in
+  "auth status")
+    echo "  ✓ Logged in to github.com account owner (keyring)"; echo "  - Active account: true"
+    echo "  ✓ Logged in to github.com account other (keyring)"; echo "  - Active account: false";;
+  "auth token --hostname github.com --user owner") echo "t-owner";;
+  "auth token --hostname github.com --user other") echo "t-other";;
+  "api --hostname github.com --method GET repos/acme/shop") echo '{"default_branch":"main"}';;
+  "api --hostname github.com --method POST repos/acme/shop/git/commits --input -")
+    echo "$GH_TOKEN" >> "$HOME_OF_TEST/asked"
+    case "$GH_TOKEN" in
+${Object.entries(replies).map(([token, body]) => `      ${token}) echo '${body}'; exit 1;;`).join('\n')}
+      *) echo '{"message":"Not Found","status":"404"}'; exit 1;;
+    esac;;
+  *) echo '{"message":"Not Found","status":"404"}'; exit 1;;
+esac
+`;
+const REFUSED = '{"message":"Resource not accessible by personal access token","status":"403"}';
+const EMPTY = '{"message":"Invalid request.","status":"422"}';
+
+test('SEC-04: --try-write learns what a token that names no rights may do, and only then is GitHub asked to write', (t) => {
+  const at = (replies, tryWrite = true, environment = {}) => {
+    const dirs = world(t, { project: { 'a.js': '1\n' }, home: { 'bin/gh': ghTries(replies) } });
+    commitAll(dirs.root);
+    git(dirs.root, 'remote', 'add', 'origin', 'git@github.com:acme/shop.git');
+    chmodSync(join(dirs.home, 'bin/gh'), 0o755);
+    const before = { ...process.env };
+    Object.assign(process.env, { PATH: `${dirs.home}/bin:${before.PATH}`, HOME_OF_TEST: dirs.home, ...environment });
+    try {
+      const result = audit({ ...dirs, machine: true, github: true, tryWrite }).results.find((r) => r.id === 'SEC-04');
+      return { ...result, asked: existsSync(join(dirs.home, 'asked')) };
+    } finally {
+      for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+      Object.assign(process.env, before);
+    }
+  };
+  const untried = at({ 't-owner': REFUSED, 't-other': REFUSED }, false);
+  assert.deepEqual([untried.status, untried.found, untried.asked], ['not checked', ['gh, account owner', 'gh, account other'], false]);
+  const closed = at({ 't-owner': REFUSED, 't-other': REFUSED });
+  assert.deepEqual([closed.status, closed.detail], ['pass', ['gh, account owner  its token cannot write to acme/shop: GitHub was asked to write nothing with it, and refused', 'gh, account other  its token cannot write to acme/shop: GitHub was asked to write nothing with it, and refused']]);
+  const open = at({ 't-owner': REFUSED, 't-other': EMPTY });
+  assert.deepEqual([open.status, open.found], ['fail', ['gh, account other  its token can write to acme/shop: GitHub was asked to write nothing with it, and was not refused']]);
+  // Another sign-in is shown the repository, so "not found" means that this token is not.
+  assert.equal(at({ 't-owner': REFUSED }).status, 'pass');
+  // A limit, a broken answer: nothing is known, and the question stays.
+  const unclear = at({ 't-owner': REFUSED, 't-other': '{"message":"API rate limit exceeded","status":"403"}' });
+  assert.deepEqual([unclear.status, unclear.found], ['not checked', ['gh, account other']]);
+  const named = at({ 't-owner': REFUSED, 't-other': REFUSED, 't-env': EMPTY }, true, { GH_TOKEN: 't-env' });
+  assert.deepEqual([named.status, named.found], ['fail', ['GH_TOKEN  can write to acme/shop: GitHub was asked to write nothing with it, and was not refused']]);
 });
 
 test('DEL-03 says where a tested restore is written down, and does not take it for proof', (t) => {
