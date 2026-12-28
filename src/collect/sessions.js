@@ -10,7 +10,8 @@ const MAIL = /"type":"tool_use","id":"[^"]*","name":"mcp__[\w-]*mail[\w-]*(?:get
 // The extension of Claude works in the browser of the owner, with the owner's sign-ins.
 const VISITED = /"type":"tool_use","id":"[^"]*","name":"mcp__claude-in-chrome__[\w-]+","input":\{[^{}]*?"url":"(?:https?:\/\/)?([^"/?#]+)(\/[^"?#]*)?/g;
 // Tools with which a session sets up work that goes on without the owner. Only real calls match, see above.
-const SETS_UP = /"type":"tool_use","id":"[^"]*","name":"(CronCreate|RemoteTrigger|ScheduleWakeup)"/g;
+// To list the scheduled tasks or read their runs sets up nothing: the audit skill itself does that.
+const SETS_UP = /"type":"tool_use","id":"[^"]*","name":"(CronCreate|ScheduleWakeup|RemoteTrigger(?=","input":\{[^{}]*?"action":"(?:create|update|run|create_webhook_trigger)"))"/g;
 const SET_UP = { CronCreate: 'a schedule', RemoteTrigger: 'a run in the cloud', ScheduleWakeup: 'a loop that wakes itself' };
 /** Pages where one can change code, servers, access or money. Only these names are ever printed. */
 const ADMIN = [

@@ -126,7 +126,8 @@ test('SEC-13 says when and where a key was seen', (t) => {
 
 test('FLEET-01: a session that set up a schedule or a loop is named, and nobody is asked', (t) => {
   const dirs = world(t);
-  logs(dirs, { 'a.jsonl': [mode('auto'), tool('CronCreate', { cron: '0 3 * * *' }), tool('ScheduleWakeup', { delaySeconds: 600 })], 'b.jsonl': [mode('auto'), tool('Bash', { command: 'echo CronCreate' })] });
+  logs(dirs, { 'a.jsonl': [mode('auto'), tool('CronCreate', { cron: '0 3 * * *' }), tool('ScheduleWakeup', { delaySeconds: 600 })], 'b.jsonl': [mode('auto'), tool('Bash', { command: 'echo CronCreate' }), tool('RemoteTrigger', { action: 'list' })] });
+  assert.deepEqual(facts(mode('auto'), tool('RemoteTrigger', { action: 'run', trigger_id: 'x' })).setUpKinds, ['a run in the cloud']);
   const result = check('FLEET-01', dirs);
   assert.deepEqual([result.status, result.found, result.question], ['yours to check', ['1 of the last 2 sessions of this project set up a loop that wakes itself, a schedule: what they started cannot be seen from here'], undefined]);
   assert.match(result.step, /https:\/\/claude\.ai\/code /);
