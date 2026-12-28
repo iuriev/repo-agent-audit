@@ -31,20 +31,20 @@ function seenKeys(keys, end) {
   }).sort();
 }
 const PROVIDERS = [
-  [/GitHub/i, 'github.com/settings/tokens'],
+  [/GitHub/i, 'https://github.com/settings/tokens'],
   [/GitLab/i, 'GitLab: Preferences, Access tokens'],
   [/Telegram/i, 'Telegram: @BotFather, /mybots'],
   [/PostHog/i, 'PostHog: Settings, Personal API keys'],
   [/AWS/i, 'AWS: IAM, Users, Security credentials'],
-  [/^GOOGLE|Google/, 'console.cloud.google.com: APIs and services, Credentials'],
-  [/Stripe/i, 'dashboard.stripe.com/apikeys'],
-  [/Anthropic/i, 'platform.claude.com: API keys'],
-  [/OpenAI/i, 'platform.openai.com/api-keys'],
-  [/OpenRouter/i, 'openrouter.ai/keys'],
-  [/Slack/i, 'api.slack.com/apps'],
-  [/npm/i, 'npmjs.com: Access tokens'],
+  [/^GOOGLE|Google/, 'https://console.cloud.google.com: APIs and services, Credentials'],
+  [/Stripe/i, 'https://dashboard.stripe.com/apikeys'],
+  [/Anthropic/i, 'https://platform.claude.com: API keys'],
+  [/OpenAI/i, 'https://platform.openai.com/api-keys'],
+  [/OpenRouter/i, 'https://openrouter.ai/keys'],
+  [/Slack/i, 'https://api.slack.com/apps'],
+  [/npm/i, 'https://npmjs.com: Access tokens'],
   [/SendGrid/i, 'SendGrid: Settings, API keys'],
-  [/Resend/i, 'resend.com/api-keys'],
+  [/Resend/i, 'https://resend.com/api-keys'],
 ];
 const whereToSwitchOff = (uses) => (name, { folder }) => {
   const place = PROVIDERS.find(([known]) => known.test(name))?.[1];
@@ -199,7 +199,7 @@ export const security = [
       ];
       const silent = [...wide.filter((account) => account.silent && !closed(account) && account.writes !== true).map((account) => `gh, account ${account.name}`), ...environment.filter((token) => token.writes === null).map((token) => token.name)];
       if (found.length > 0) return withDetail(fail(found), [...elsewhere, ...silent.map((text) => `${text}  a fine-grained token does not tell what it may do`)]);
-      if (unsure.length > 0) return withDetail(question(`A token with these rights writes wherever its account may. Whether the account has a part in this repository was not told.${repository ? ` Look at github.com/${repository}/settings/access: an account that is not listed there and does not own the repository cannot write to it.` : ''}`, [...unsure, ...silent]), elsewhere);
+      if (unsure.length > 0) return withDetail(question(`A token with these rights writes wherever its account may. Whether the account has a part in this repository was not told.${repository ? ` Look at https://github.com/${repository}/settings/access: an account that is not listed there and does not own the repository cannot write to it.` : ''}`, [...unsure, ...silent]), elsewhere);
       if (silent.length > 0) return withDetail(question('A fine-grained token does not tell what it may do.', silent), elsewhere);
       return withDetail(pass(github.installed ? null : 'the gh program is not installed'), elsewhere);
     },
@@ -237,9 +237,9 @@ export const security = [
     level: 1,
     title: 'No unneeded GitHub App can write to the repository',
     why: 'An app with write access is another way to production, and no program on this machine can see it.',
-    next: 'Open github.com/settings/installations and take this repository out of every app that does not need it.',
+    next: 'Open https://github.com/settings/installations and take this repository out of every app that does not need it.',
     run({ repository }) {
-      return question('Which apps may write is shown only on the website of GitHub.', repository ? [repository] : []);
+      return question(`Which apps may write is shown only on the website of GitHub.${repository ? ` The apps that reach this repository: https://github.com/${repository}/settings/installations` : ''}`, repository ? [repository] : []);
     },
   },
   {

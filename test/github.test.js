@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { audit } from '../src/audit.js';
@@ -93,4 +94,23 @@ test('DEL-03 says where a tested restore is written down, and does not take it f
   const told = at('# Copies\n\nWe restored the newest one\nand compared the rows.\n');
   assert.deepEqual([told.status, told.detail], ['not checked', ['BACKUP.md:3  speaks of a restore that was tested: look there first']]);
   assert.deepEqual(at('Verified with `pg_restore --list`.\nTo restore, run this.\n').detail, []);
+});
+
+test('without the gh program the report says so, and does not ask which account is signed in', (t) => {
+  const dirs = world(t, { project: { 'lefthook.yml': 'pre-commit:\n  commands:\n    lint:\n      run: npm run lint\n', '.github/workflows/check.yml': 'on: [push]\njobs:\n  check:\n    steps:\n      - run: npm test\n' } });
+  commitAll(dirs.root);
+  git(dirs.root, 'remote', 'add', 'origin', 'git@github.com:acme/shop.git');
+  const before = process.env.PATH;
+  // Only git is left to find.
+  const bin = join(dirs.home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+  process.env.PATH = bin;
+  try {
+    const { results } = audit({ ...dirs, machine: true, github: true, tryWrite: true });
+    assert.deepEqual([results.find((r) => r.id === 'SEC-04').status, results.find((r) => r.id === 'SEC-04').note], ['pass', 'the gh program is not installed']);
+    assert.match(results.find((r) => r.id === 'PIPE-05').note, /The gh program is not installed, so GitHub could not be asked\./);
+  } finally {
+    process.env.PATH = before;
+  }
 });

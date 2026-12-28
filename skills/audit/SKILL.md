@@ -61,11 +61,18 @@ only what they can answer at once or after a look at one page.
    `text`; an entry with only a `step` is not asked. If there are none, go on.
    **Name the thing.** The owner has several projects, servers and accounts. Every question says which one is meant: the
    server, the hosting, the key, the file, the app, taken from `found`, `note` and `detail`. Never "the server" or "a
-   key" when the scanner gave the name, and never a name that it did not give: then say that it is not known. Give the
-   address of a page in full.
+   key" when the scanner gave the name, and never a name that it did not give: then say that it is not known.
    When `detail` says where the answer may be written, give that place in the question.
-   Say how many there are. Ask them with AskUserQuestion, up to four in one call. For each: what was found, in one
-   sentence, and why it matters, in one more; then the question and its options, translated faithfully. Do not add, merge
+   Say how many there are. Ask them with AskUserQuestion, up to four in one call. Write each one in this order, with
+   an empty line between the parts, so that it can be read at a glance:
+   1. **The question itself**, first and alone: one sentence that ends with a question mark and names the thing.
+      Nothing before it: no "the scanner found", no reason.
+   2. **Where to look**, when `question.step` or `note` names a page: the words "Where to look:" and then a numbered
+      list, one short step on a line. An address stands in full, beginning with `https://`, also when the scanner gave
+      it without, with a space after it and no full stop, bracket or quote touching it: only then can it be clicked.
+      Do not translate what is written on a page, such as the name of a button: give it as it stands there, in quotes.
+   3. **Why it matters**, last: one sentence.
+   Then its options, translated faithfully. Do not add, merge
    or recommend options, and do not turn a question into an order to do something. The last option is "I do not know".
    - "I do not know" is a good answer. Add nothing, do not ask again, and put the `step` in the report.
    - The owner answers in their own words, or does not understand: explain more simply, once. Still unclear counts as

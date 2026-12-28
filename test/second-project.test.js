@@ -88,7 +88,7 @@ test('SEC-04: a sign-in that GitHub shows no such repository cannot write to it,
 test('a question that GitHub left open names the sign-in that asked', (t) => {
   const deploy = 'on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      ref:\n        required: true\njobs:\n  deploy:\n    steps:\n      - run: scp -r dist me@host:/srv\n';
   const result = withGh(t, gh([['owner', true, null]], {}), { '.github/workflows/deploy.yml': deploy });
-  for (const id of ['PIPE-03', 'PIPE-05']) assert.match(one(result, id).note, /asked as owner, the account that gh uses now, and that sign-in is shown no repository acme\/shop\. Its token names no rights of its own.*add acme\/shop to it at github\.com\/settings\/personal-access-tokens\. Or sign in with an account that reads it: gh auth login\. Then run again\.$/, id);
+  for (const id of ['PIPE-03', 'PIPE-05']) assert.match(one(result, id).note, /asked as owner, the account that gh uses now, and that sign-in is shown no repository acme\/shop\. Its token names no rights of its own.*add acme\/shop to it at https:\/\/github\.com\/settings\/personal-access-tokens\. Or sign in with an account that reads it: gh auth login\. Then run again\.$/, id);
   const two = withGh(t, gh([['owner', true, "'repo'"], ['other', false, "'repo'"]], {}), { '.github/workflows/deploy.yml': deploy });
   assert.match(one(two, 'PIPE-03').note, /no repository acme\/shop\. Switch to an account that reads it: gh auth switch --user other\. Then run again\.$/);
   assert.match(one(result, 'DEL-02').detail.join(), /last started by hand is not known\. GitHub was asked as owner/);

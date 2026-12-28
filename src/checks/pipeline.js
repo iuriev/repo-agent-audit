@@ -22,13 +22,14 @@ function unanswered(facts) {
   } catch {
     // Without them the plain sentence has to do.
   }
+  if (github && !github.installed) return 'The gh program is not installed, so GitHub could not be asked. Install it and sign in with an account that reads this repository, then run again.';
   if (github?.sees === false && github.active && repository) {
     const onGitHub = github.accounts.filter((account) => account.host === 'github.com');
     const others = onGitHub.filter((account) => account.name !== github.active).map((account) => `gh auth switch --user ${safeLabel(account.name)}`);
     // A token that names no scopes is a fine-grained one, and it reaches only the repositories chosen for it.
     const narrow = onGitHub.find((account) => account.name === github.active)?.scopes === null;
     const ways = [
-      narrow && `Its token names no rights of its own, as a fine-grained token does, and such a token is shown only the repositories chosen for it, even those of its own account: add ${repository} to it at github.com/settings/personal-access-tokens`,
+      narrow && `Its token names no rights of its own, as a fine-grained token does, and such a token is shown only the repositories chosen for it, even those of its own account: add ${repository} to it at https://github.com/settings/personal-access-tokens`,
       others.length > 0 ? `${narrow ? 'Or switch' : 'Switch'} to an account that reads it: ${others.join(' or ')}` : `${narrow ? 'Or sign' : 'Sign'} in with an account that reads it: gh auth login`,
     ].filter(Boolean);
     return `GitHub was asked as ${safeLabel(github.active)}, the account that gh uses now, and that sign-in is shown no repository ${repository}. ${ways.join('. ')}. Then run again.`;

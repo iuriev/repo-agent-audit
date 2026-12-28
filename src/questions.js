@@ -8,12 +8,12 @@ const choice = (id, means, text) => ({ id, means, text });
 export const QUESTIONS = {
   'SEC-04': {
     text: 'May the GitHub token on this machine change this repository?',
-    step: 'For a fine-grained token open github.com/settings/personal-access-tokens, then the token: under Permissions, Contents must say read-only. For any other token open Settings, Collaborators of the repository: its account must not be listed there.',
+    step: '1. A fine-grained token: open https://github.com/settings/personal-access-tokens and press the name of the token. Under Permissions, Contents must say "Read-only". 2. Any other token: open Settings, then Collaborators, of the repository. The account of the token must not be listed there.',
     options: [choice('reads', 'pass', 'No, it cannot write: it only reads, or its account has no part here'), choice('writes', 'fail', 'Yes, it can write')],
   },
   'SEC-07': {
     text: 'Can a GitHub App change the code of this repository?',
-    step: 'On github.com/settings/installations press Configure next to each app. "Read and write access to code" means that it can, "Read access to code" that it cannot. Below it stands which repositories it reaches. Take this one away from an app that writes and that you do not need.',
+    step: '1. Open https://github.com/settings/installations to see every app of your account. 2. Press Configure next to each app. 3. Under Permissions, "Read and write access to code" means that the app can change code, "Read access to code" that it cannot. 4. Under Repository access on the same page: does it reach this repository?',
     options: [choice('closed', 'pass', 'No: there are none, or they only read'), choice('needed', 'pass', 'Yes, and I need it'), choice('open', 'fail', 'Yes, but I do not need it')],
   },
   'SEC-08': {

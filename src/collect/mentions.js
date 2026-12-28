@@ -4,10 +4,10 @@ import { isEnvFile, ownFiles } from './git.js';
 const NOT_CODE = /(?:\.(?:mdx?|txt|lock|csv|svg|snap|diff|patch|log|orig|rej)|(?:^|[/.])(?:test|spec)\.\w+|\.example)$|(?:^|\/)(?:tests?|__tests__|fixtures|openspec|\.github)\//;
 const LOGIN = /\b(?:ssh|scp|rsync)\b[^\n]*?\b([\w-]+)@([A-Za-z0-9][\w.-]*)/g;
 const HOSTINGS = [
-  ['DigitalOcean', /digitalocean|\bdroplet/i, 'cloud.digitalocean.com: Droplets, the server, Access'],
-  ['Hetzner', /\bhetzner/i, 'console.hetzner.cloud: the server, Console'],
+  ['DigitalOcean', /digitalocean|\bdroplet/i, 'https://cloud.digitalocean.com: Droplets, the server, Access'],
+  ['Hetzner', /\bhetzner/i, 'https://console.hetzner.cloud: the server, Console'],
   ['OVH', /\bovh(?:cloud)?\b/i, 'the control panel of OVH'],
-  ['Linode', /\blinode\b/i, 'cloud.linode.com: the server'],
+  ['Linode', /\blinode\b/i, 'https://cloud.linode.com: the server'],
   ['Vultr', /\bvultr\b/i, 'my.vultr.com: the server'],
 ];
 
