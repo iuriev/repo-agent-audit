@@ -14,6 +14,7 @@ const JOBS = "import cron from 'node-cron';\nif (process.env.JOBS === 'on') {\n 
 const manifest = { dependencies: { 'node-cron': '1.0.0' } };
 const jobs = (t) => world(t, { project: { 'package.json': manifest, 'src/jobs.js': JOBS } });
 const cli = (dirs, ...args) => spawnSync(process.execPath, [CLI, dirs.root, ...args], { env: { ...process.env, HOME: dirs.home }, encoding: 'utf8' });
+const seen = (dirs, id, ...args) => JSON.parse(cli(dirs, '--json', ...args).stdout).results.find((r) => r.id === id);
 const reading = (dirs, option, place = 'src/jobs.js:2') => ['--reading', `ISO-05=${option}@${check('ISO-05', dirs).evidence}:${place}`];
 
 test('the reader sees code, and no file or line that may hold a key', (t) => {
@@ -43,44 +44,39 @@ test('a reading needs two agents that agree on a line that exists', (t) => {
   const good = reading(dirs, 'switched-on');
   const bad = [good, [...good, ...reading(dirs, 'everywhere')], [...good, ...reading(dirs, 'switched-on', 'src/jobs.js:99')], [...good, ...reading(dirs, 'switched-on', '../x:1')], ['--reading', good[1].replace('ISO-05', 'SEC-08'), ...good]];
   for (const args of bad) assert.equal(cli(dirs, ...args).status, 2, args.join(' '));
-  assert.equal(check('ISO-05', dirs).status, 'not checked');
-  assert.equal(cli(dirs, ...good, ...reading(dirs, 'switched-on', 'src/jobs.js:3')).status, 0);
-  const result = check('ISO-05', dirs);
+  const both = [...good, ...reading(dirs, 'switched-on', 'src/jobs.js:3')];
+  const result = seen(dirs, 'ISO-05', ...both);
   assert.deepEqual([result.status, result.reading.places, result.owner], ['pass', ['src/jobs.js:2', 'src/jobs.js:3'], undefined]);
-  assert.match(cli(dirs).stdout, /ISO-05: Two agents read it in the code on/);
+  assert.match(cli(dirs, ...both).stdout, /ISO-05: Two agents read it in the code \(src\/jobs\.js:2, src\/jobs\.js:3\)/);
+  assert.equal(seen(dirs, 'ISO-05').status, 'not checked', 'the next scan knows nothing of it');
 });
 
-test('a reading moves with its line and ends when the line changes', (t) => {
+test('a reading about another finding is not used', (t) => {
   const dirs = jobs(t);
-  cli(dirs, ...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on'));
-  writeFileSync(join(dirs.root, 'src/jobs.js'), `// new\n// lines\n${JOBS}`);
-  assert.deepEqual(check('ISO-05', dirs).reading.places, ['src/jobs.js:4']);
-  writeFileSync(join(dirs.root, 'src/jobs.js'), JOBS.replace("=== 'on'", "!== 'off'"));
-  assert.equal(check('ISO-05', dirs).reading, undefined);
+  const both = [...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on')].map((text) => text.replace(/@[0-9a-f]{8}/, '@00000000'));
+  const result = seen(dirs, 'ISO-05', ...both);
+  assert.deepEqual([result.status, result.reading, result.misfit], ['not checked', undefined, true]);
 });
 
 test('between the owner and the code the worse one counts', (t) => {
   for (const [said, read, status] of [['switched-on', 'everywhere', 'fail'], ['everywhere', 'switched-on', 'fail'], ['switched-on', 'switched-on', 'pass']]) {
     const dirs = jobs(t);
-    cli(dirs, '--answer', `ISO-05=${said}@${check('ISO-05', dirs).evidence}`, ...reading(dirs, read), ...reading(dirs, read));
-    const result = check('ISO-05', dirs);
+    const result = seen(dirs, 'ISO-05', '--answer', `ISO-05=${said}@${check('ISO-05', dirs).evidence}`, ...reading(dirs, read), ...reading(dirs, read));
     assert.deepEqual([result.status, result.owner.answer, result.reading.answer], [status, said, read]);
   }
 });
 
-test('what agents have settled is not asked again', (t) => {
+test('what agents have settled is not asked again in that scan', (t) => {
   const dirs = jobs(t);
-  cli(dirs, ...reading(dirs, 'everywhere'), ...reading(dirs, 'everywhere'));
-  const entry = JSON.parse(cli(dirs, '--brief').stdout).open.find((r) => r.id === 'ISO-05');
+  const entry = JSON.parse(cli(dirs, '--brief', ...reading(dirs, 'everywhere'), ...reading(dirs, 'everywhere')).stdout).open.find((r) => r.id === 'ISO-05');
   assert.deepEqual([entry.status, entry.question, entry.reading.answer], ['fail', undefined, 'everywhere']);
 });
 
-test('the short form names what agents can read, until they have', (t) => {
+test('the short form names what agents can read, unless they have', (t) => {
   const dirs = jobs(t);
-  const toRead = () => JSON.parse(cli(dirs, '--brief').stdout).toRead.map((r) => r.id);
+  const toRead = (...args) => JSON.parse(cli(dirs, '--brief', ...args).stdout).toRead.map((r) => r.id);
   assert.ok(toRead().includes('ISO-05'));
-  cli(dirs, ...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on'));
-  assert.ok(!toRead().includes('ISO-05'));
+  assert.ok(!toRead(...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on')).includes('ISO-05'));
 });
 
 test('SEC-16 shows what a plugin runs, and a new version is a new question', (t) => {
@@ -112,8 +108,9 @@ test('SEC-16: agents read the switched-on plugins, and only what is no key file'
   const place = 'plugin:a@b/hooks/run.sh';
   const both = ['--reading', `SEC-16=harmless@${at().evidence}:${place}:1`, '--reading', `SEC-16=harmless@${at().evidence}:${place}:2`];
   assert.equal(cli(dirs, ...both, '--trait', `SEC-16=steals:${place}:2`).status, 2);
-  assert.equal(cli(dirs, ...both, '--trait', `SEC-16=sends-out:${place}:2`).status, 0);
-  assert.deepEqual([at().status, at().reading.seen], ['pass', [`sends something over the network: ${place}:2`]]);
+  const told = [...both, '--trait', `SEC-16=sends-out:${place}:2`];
+  const read = () => seen(dirs, 'SEC-16', '--machine', ...told);
+  assert.deepEqual([read().status, read().reading.seen], ['pass', [`sends something over the network: ${place}:2`]]);
   install('two');
-  assert.deepEqual([at().status, at().reading], ['not checked', undefined], 'another commit has to be read again');
+  assert.deepEqual([read().status, read().reading, read().misfit], ['not checked', undefined, true], 'another commit is another finding');
 });

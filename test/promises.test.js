@@ -82,12 +82,16 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
   }
 });
 
-test('a scan leaves the project and the home folder as they were', (t) => {
+test('a scan leaves the project and the home folder as they were, and remembers nothing', (t) => {
   const dirs = world(t, { project: { '.env': 'A=1\n', 'package.json': {} }, home: { '.zshrc': 'x=1\n' } });
   commitAll(dirs.root);
   const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
-  audit({ ...dirs, machine: true });
+  const first = audit({ ...dirs, machine: true });
   assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
+  const told = audit({ ...dirs, machine: true, answers: [{ id: 'SEC-08', option: 'done', evidence: first.results.find((r) => r.id === 'SEC-08').evidence }] });
+  assert.equal(told.results.find((r) => r.id === 'SEC-08').status, 'pass');
+  assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before, 'an answer is kept nowhere');
+  assert.deepEqual(audit({ ...dirs, machine: true }), first, 'the next run starts from nothing');
 });
 
 test('a hostile project runs nothing and leads nowhere', (t) => {

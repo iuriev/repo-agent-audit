@@ -1,4 +1,4 @@
-import { evidenceOf, itemCode, leftOn, readAnswers, standing } from './answers.js';
+import { evidenceOf } from './answers.js';
 import { isolation } from './checks/isolation.js';
 import { rest } from './checks/pipeline.js';
 import { security } from './checks/security.js';
@@ -59,9 +59,9 @@ function seenBy(id, record, reader) {
   });
 }
 
-/** What two agents read in the code counts as long as the lines they named are still there. */
-function readingOf(id, record, evidence, now, reader) {
-  const option = standing(record, evidence, now) === 'fresh' && QUESTIONS[id].options.find((o) => o.id === record.option);
+/** What two agents read in the code counts when it is about this finding and the lines they named are there. */
+function readingOf(id, record, evidence, reader) {
+  const option = record?.evidence === evidence && QUESTIONS[id].options.find((o) => o.id === record.option);
   if (!option || !Array.isArray(record.places) || record.places.length === 0) return null;
   let places;
   try {
@@ -70,35 +70,32 @@ function readingOf(id, record, evidence, now, reader) {
     return null;
   }
   if (places.some((place) => place.line === null)) return null;
-  return { means: option.means, shown: { answer: option.id, text: option.text, on: record.on, places: places.map((p) => outgoing(`${p.file}:${p.line}`)), seen: seenBy(id, record, reader) } };
+  return { means: option.means, shown: { answer: option.id, text: option.text, places: places.map((p) => outgoing(`${p.file}:${p.line}`)), seen: seenBy(id, record, reader) } };
 }
 
-/** Adds what the owner said. An answer fills a gap; it never turns a failure into a pass. */
-function withOwner(result, saved, now, reader) {
+/** Adds what the owner said in this run. An answer fills a gap; it never turns a failure into a pass. */
+function withOwner(result, given, reader) {
+  if (result.status === 'fail' || !result.askable) return result;
   const evidence = evidenceOf(result.id, result.found, result.note, result.basis);
-  const whole = leftOn(saved.accepted[result.id], evidence, now);
-  // Each line can be left on purpose alone: the key of a dead site, and not the live key that fails the same check.
-  const items = result.found.map((text) => ({ text, code: itemCode(result.id, text), leftOnPurpose: whole ?? leftOn(saved.accepted[result.id], itemCode(result.id, text), now) }));
-  const leftOnPurpose = whole ?? (items.length > 0 && items.every((item) => item.leftOnPurpose) ? items.map((item) => item.leftOnPurpose).sort().at(-1) : null);
-  if (result.status === 'fail') return { ...result, evidence, leftOnPurpose, items };
-  if (!result.askable) return result;
   const { text, ask, step, options } = QUESTIONS[result.id];
   const question = { text, ask, step, options: options.map(({ id, text: words }) => ({ id, text: words })) };
-  const record = saved.answers[result.id];
-  const state = standing(record, evidence, now);
-  const chosen = state === 'fresh' ? options.find((option) => option.id === record.option) : null;
-  const reading = QUESTIONS[result.id].read ? readingOf(result.id, saved.readings?.[result.id], evidence, now, reader) : null;
+  const record = given.answers.find((answer) => answer.id === result.id);
+  const chosen = record?.evidence === evidence ? options.find((option) => option.id === record.option) : null;
+  const read = given.readings.find((reading) => reading.id === result.id);
+  const reading = QUESTIONS[result.id].read ? readingOf(result.id, read, evidence, reader) : null;
   const toRead = QUESTIONS[result.id].read && !reading ? QUESTIONS[result.id].read : undefined;
   const traits = toRead && QUESTIONS[result.id].traits ? Object.keys(QUESTIONS[result.id].traits) : undefined;
-  if (!chosen && !reading) return { ...result, evidence, question, toRead, traits, outdated: Boolean(record) };
+  // An answer or a reading with the code of another finding is not used, and the report says so.
+  if (!chosen && !reading) return { ...result, evidence, question, toRead, traits, misfit: Boolean(record || read) };
   // The worse of the two counts: neither a word nor a reading can hide what the other one saw.
   const means = [chosen?.means, reading?.means];
   const status = STATUS[means.includes('fail') ? 'fail' : reading?.means ?? chosen.means];
-  const owner = chosen ? { answer: chosen.id, text: chosen.text, on: record.on } : undefined;
-  return { ...result, status, evidence, question, toRead, traits, owner, reading: reading?.shown, leftOnPurpose: status === 'fail' ? leftOnPurpose : null, items: status === 'fail' ? items : undefined };
+  const owner = chosen ? { answer: chosen.id, text: chosen.text } : undefined;
+  return { ...result, status, evidence, question, toRead, traits, owner, reading: reading?.shown };
 }
 
-export function audit({ root, home, machine = false, github = false, answers = true, now = Date.now() }) {
+/** `answers`, `readings` and `tried` are what this run was told. Nothing is read from an earlier one, and nothing is kept. */
+export function audit({ root, home, machine = false, github = false, answers = [], readings = [], tried = new Map() }) {
   const project = new Project(root);
   const facts = lazyFacts({
     project: () => collectProject(project),
@@ -110,7 +107,7 @@ export function audit({ root, home, machine = false, github = false, answers = t
     protection: () => (machine && github ? collectProtection(project.root, home, facts.pipeline.branches) : null),
     rollbackRuns: () => (machine && github ? lastRuns(project.root, home, facts.pipeline.rollback.filter((file) => facts.pipeline.workflows.includes(file))) : new Map()),
     repository: () => (machine ? repositoryHere(project.root, home) : null),
-    tried: () => (Array.isArray(saved.tried) ? saved.tried : []),
+    tried: () => tried,
     looked: () => ({ machine, github: machine && github }),
     machine: () => (machine ? collectMachine(home, project.root) : null),
     github: () => {
@@ -122,14 +119,7 @@ export function audit({ root, home, machine = false, github = false, answers = t
       return { ...found, active, sees: found.installed ? seesRepository(facts.repository, home) : null, accounts: found.accounts.map((account) => ({ ...account, access: account.host === 'github.com' ? accessOf(facts.repository, home, account.name) : null })) };
     },
   });
-  let saved = { answers: {}, accepted: {} };
-  let answersBroken = false;
   let reader;
-  try {
-    if (answers) saved = readAnswers(project.root, home);
-  } catch {
-    answersBroken = true;
-  }
   const results = [...security, ...isolation, ...rest].map(({ run, ...check }) => {
     let result;
     try {
@@ -138,16 +128,16 @@ export function audit({ root, home, machine = false, github = false, answers = t
       result = { status: 'not checked', found: [], note: error instanceof NotCollected ? `Could not read this part: ${error.message}.` : 'The check itself broke.' };
     }
     const shown = { ...check, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable };
-    const { askable, basis, ...complete } = withOwner(shown, saved, now, () => (reader ??= new Reader(project, () => (machine ? pluginFolders(project, home) : []))));
+    const { askable, basis, ...complete } = withOwner(shown, { answers, readings }, () => (reader ??= new Reader(project, () => (machine ? pluginFolders(project, home) : []))));
     return complete;
   });
   const counted = (direction) => results.filter((r) => r.direction === direction);
   return {
     schemaVersion: SCHEMA_VERSION,
     looked: { project: true, machine, github: machine && github },
-    answersBroken,
     behind: commitsBehind(project.root),
     levels: Object.fromEntries(DIRECTIONS.map((direction) => [direction, { ...levelsOf(counted(direction)), saidByOwner: counted(direction).filter((r) => r.owner && !r.reading).length, readInCode: counted(direction).filter((r) => r.reading).length }])),
+    tried: tried.size > 0 ? [...tried].map(([code, state]) => `${code}=${state}`) : undefined,
     results,
   };
 }

@@ -2,27 +2,27 @@ import { DIRECTIONS } from './audit.js';
 import { HOW_TO_READ, LEGEND, MAX_LEVEL } from './levels.js';
 
 /** For Claude: everything it has to say or ask, short enough to arrive whole in one answer of its shell. */
-export function toBrief({ levels, results, looked, answersBroken, behind }, shown = 12) {
+export function toBrief({ levels, results, looked, behind, tried }, shown = 12) {
   const cut = (found) => (found.length > shown ? [...found.slice(0, shown), `and ${found.length - shown} more`] : found);
   const quiet = (r) => ['pass', 'not applicable'].includes(r.status);
   return JSON.stringify({
     looked,
-    answersBroken,
     behind: behind || undefined,
     levels,
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
-    open: results.filter((r) => !quiet(r)).map(({ id, level, title, why, next, status, found, note, detail, evidence, question, outdated, owner, reading, leftOnPurpose, items }) => ({
-      id, level, title, status, why, next, found: items ? undefined : cut(found), items: items?.slice(0, 40).map((item) => ({ ...item, leftOnPurpose: item.leftOnPurpose ?? undefined })), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, outdated: outdated || undefined, owner, reading, leftOnPurpose: leftOnPurpose ?? undefined,
+    open: results.filter((r) => !quiet(r)).map(({ id, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
+      id, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, misfit: misfit || undefined, owner, reading,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
     canTry: results.flatMap((r) => r.canTry),
+    tried,
     toRead: results.filter((r) => r.toRead).map(({ id, evidence, found, detail, note, question, toRead, traits }) => ({ id, evidence, start: cut([...found, ...detail]), note, question: question.ask ?? question.text, options: question.options, lookFor: toRead, traits })),
   });
 }
 
-const readBy = ({ reading }) => `Two agents read it in the code on ${reading.on} (${reading.places.join(', ')}): ${reading.text}`;
+const readBy = ({ reading }) => `Two agents read it in the code (${reading.places.join(', ')}): ${reading.text}`;
 
-export function toText({ levels, results, looked, answersBroken, behind }, shown = 12) {
+export function toText({ levels, results, looked, behind, tried }, shown = 12) {
   const lines = ['What an AI agent could break here', ''];
   for (const direction of DIRECTIONS) {
     const { proven, possible, saidByOwner, readInCode } = levels[direction];
@@ -41,34 +41,33 @@ export function toText({ levels, results, looked, answersBroken, behind }, shown
       lines.push(`    ${readBy(r)}`);
       list(r.reading.seen);
     }
-    if (r.owner) lines.push(`    Said by the owner on ${r.owner.on}: ${r.owner.text}`);
+    if (r.owner) lines.push(`    Said by the owner: ${r.owner.text}`);
   };
   if (behind > 0) lines.push('', `This folder is ${behind} commit(s) behind the remote. What they mend is still shown as it was here.`);
-  if (answersBroken) lines.push('', 'Your saved answers could not be read, so none of them counts.');
 
   const failed = by('fail');
   lines.push('', `FAILED: ${failed.length}`);
   for (const r of failed) {
     lines.push('', `  ${r.id}  ${r.title}   (holds back level ${r.level})`);
     said(r);
-    if (r.leftOnPurpose) lines.push(`    The owner knows and left it on purpose on ${r.leftOnPurpose}. The danger remains.`);
-    list(r.items ? r.items.map((item) => `${item.text}${item.leftOnPurpose && !r.leftOnPurpose ? `   (left on purpose on ${item.leftOnPurpose})` : ''}`) : r.found);
+    list(r.found);
     list(r.detail);
     lines.push(`    Why:  ${r.why}`, `    Next: ${r.next}`);
     if (r.note) lines.push(`    Note: ${r.note}`);
   }
   const open = by('not checked');
   lines.push('', `NOT CHECKED: ${open.length}. This does not mean fine.`);
+  if (open.some((r) => r.question)) lines.push('  An answer is given together with the scan and counts for that report alone: nothing is kept for the next run.');
   for (const r of open) {
     lines.push('', `  ${r.id}  ${r.title}   (level ${r.level})`, `    ${r.note ?? ''}`);
     list(r.found);
     list(r.detail);
     said(r);
-    if (r.outdated) lines.push('    Your earlier answer is too old, or was about something else.');
+    if (r.misfit) lines.push('    The answer given was about something else. Take the code after @ from this report.');
     // Without the plugin no agent has read anything yet, so the text must not say that they failed.
     if (r.question?.text) lines.push(`    ${r.toRead && r.question.ask ? `${r.question.ask} Agents can read this for you: /repo-agent-audit:audit in Claude Code.` : r.question.text}`);
     if (r.question?.step) lines.push(`    ${r.question.text ? 'If you do not know: ' : 'To do: '}${r.question.step}`);
-    if (r.canTry.length > 0) lines.push(`    --try-keys asks the providers of ${r.canTry.length} of these whether they still work`);
+    if (r.canTry.length > 0) lines.push(`    --try-keys, added to the scan, asks the providers of ${r.canTry.length} of these whether they still work`);
     if (r.question) for (const o of r.question.options) lines.push(`    --answer ${r.id}=${o.id}@${r.evidence}  ${o.text}`);
   }
   const passed = by('pass');
@@ -78,11 +77,12 @@ export function toText({ levels, results, looked, answersBroken, behind }, shown
       lines.push(`  ${r.id}: ${readBy(r)}`);
       list(r.reading.seen);
     }
-    if (r.owner) lines.push(`  ${r.id}: said by the owner on ${r.owner.on}: ${r.owner.text}`);
+    if (r.owner) lines.push(`  ${r.id}: said by the owner: ${r.owner.text}`);
     if (!r.owner && !r.reading && r.note) lines.push(`  ${r.id}: ${r.note}`);
   }
   const none = by('not applicable');
-  if (none.length > 0) lines.push(`NOT APPLICABLE: ${none.map((r) => `${r.id} (${r.reading ? readBy(r) : r.owner ? `said by the owner on ${r.owner.on}` : r.note})`).join(', ')}`);
+  if (none.length > 0) lines.push(`NOT APPLICABLE: ${none.map((r) => `${r.id} (${r.reading ? readBy(r) : r.owner ? 'said by the owner' : r.note})`).join(', ')}`);
+  if (tried) lines.push('', `Keys tried: ${tried.length}. To scan again without asking their services once more: ${tried.map((text) => `--tried ${text}`).join(' ')}`);
   lines.push('', `Looked at: the project${looked.machine ? ', your own files' : ''}${looked.github ? ', GitHub access' : ''}. Nothing was changed.`);
   return `${lines.join('\n')}\n`;
 }

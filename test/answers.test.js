@@ -1,71 +1,52 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { answersFile, saveAnswers } from '../src/answers.js';
 import { audit } from '../src/audit.js';
 import { QUESTIONS } from '../src/questions.js';
 import { toBrief, toText } from '../src/report.js';
-import { bait, check, commitAll, fingerprint, git, world } from './helpers.js';
+import { bait, check, fingerprint, world } from './helpers.js';
 
 const CLI = join(import.meta.dirname, '../src/cli.js');
-const NOW = Date.parse('2026-12-24T12:00:00Z');
-const DAY = 86_400_000;
-const at = (id, dirs, now = NOW, options = {}) => check(id, dirs, { machine: true, now, ...options });
-const say = (id, option, dirs, now = NOW) => saveAnswers(dirs.root, dirs.home, { answers: [{ id, option, evidence: at(id, dirs, now).evidence }] }, now);
+const at = (id, dirs, options = {}) => check(id, dirs, { machine: true, ...options });
+const say = (id, option, dirs) => [{ id, option, evidence: at(id, dirs).evidence }];
 const cli = (dirs, ...args) => spawnSync(process.execPath, [CLI, dirs.root, ...args], { env: { ...process.env, HOME: dirs.home }, encoding: 'utf8' });
 
 test('each kind of answer gives its verdict and is marked as the owner’s word', (t) => {
   const dirs = world(t);
   for (const [option, status] of [['done', 'pass'], ['open', 'fail'], ['no-server', 'not applicable']]) {
-    say('SEC-08', option, dirs);
-    const result = at('SEC-08', dirs);
-    assert.deepEqual([result.status, result.owner.answer, result.owner.on], [status, option, '2026-12-24']);
+    const result = at('SEC-08', dirs, { answers: say('SEC-08', option, dirs) });
+    assert.deepEqual([result.status, result.owner], [status, { answer: option, text: QUESTIONS['SEC-08'].options.find((o) => o.id === option).text }]);
   }
 });
 
-test('an answer counts for 90 days and never from the future', (t) => {
+test('an answer counts for the scan it is given to, and the next one starts from nothing', (t) => {
   const dirs = world(t);
-  say('SEC-08', 'done', dirs);
-  assert.equal(at('SEC-08', dirs, NOW + 88 * DAY).status, 'pass');
-  const old = at('SEC-08', dirs, NOW + 91 * DAY);
-  assert.deepEqual([old.status, old.outdated, old.owner], ['not checked', true, undefined]);
-  assert.equal(at('SEC-08', dirs, NOW - 3 * DAY).status, 'not checked');
+  const answers = say('SEC-08', 'done', dirs);
+  assert.equal(at('SEC-08', dirs, { answers }).status, 'pass');
+  const next = at('SEC-08', dirs);
+  assert.deepEqual([next.status, next.owner, next.misfit], ['not checked', undefined, false]);
+  assert.equal(existsSync(join(dirs.home, '.config')), false);
 });
 
-test('an answer does not cover what appeared after it', (t) => {
+test('an answer about another finding is not used, and the report says so', (t) => {
   const settings = (names) => JSON.stringify({ enabledPlugins: Object.fromEntries(names.map((name) => [name, true])) });
   const dirs = world(t, { home: { '.claude/settings.json': settings(['a@x']) } });
-  say('SEC-16', 'harmless', dirs);
-  assert.equal(at('SEC-16', dirs).status, 'pass');
+  const answers = say('SEC-16', 'harmless', dirs);
+  assert.equal(at('SEC-16', dirs, { answers }).status, 'pass');
   writeFileSync(join(dirs.home, '.claude/settings.json'), settings(['a@x', 'b@x']));
-  assert.deepEqual([at('SEC-16', dirs).status, at('SEC-16', dirs).outdated], ['not checked', true]);
+  assert.deepEqual([at('SEC-16', dirs, { answers }).status, at('SEC-16', dirs, { answers }).misfit], ['not checked', true]);
+  assert.match(toText(audit({ ...dirs, machine: true, answers })), /The answer given was about something else/);
 });
 
-test('no answer turns a failure into a pass, and one left on purpose still fails', (t) => {
+test('no answer turns a failure into a pass, and a failure cannot be marked as left', (t) => {
   const dirs = world(t, { project: { '.env': `API_KEY=${bait.plain('one')}\n` } });
-  const { evidence } = at('SEC-01', dirs);
-  saveAnswers(dirs.root, dirs.home, { answers: [{ id: 'SEC-01', option: 'pass', evidence }], accepted: [{ id: 'SEC-01', evidence }] }, NOW);
-  const result = audit({ ...dirs, machine: true, now: NOW });
+  const result = audit({ ...dirs, machine: true, answers: [{ id: 'SEC-01', option: 'pass', evidence: '00000000' }] });
   const sec = result.results.find((r) => r.id === 'SEC-01');
-  assert.deepEqual([sec.status, sec.leftOnPurpose, result.levels.security.possible], ['fail', '2026-12-24', 0]);
-  assert.match(toText(result), /left it on purpose on 2026-12-24\. The danger remains/);
-  writeFileSync(join(dirs.root, '.env'), `API_KEY=${bait.plain('one')}\nOTHER_KEY=${bait.plain('two')}\n`);
-  assert.equal(at('SEC-01', dirs).leftOnPurpose, null);
-});
-
-test('a failure that the owner’s own answer gave can be left on purpose too', (t) => {
-  const dirs = world(t);
-  const { evidence } = at('SEC-08', dirs);
-  const leave = (option) => saveAnswers(dirs.root, dirs.home, { answers: [{ id: 'SEC-08', option, evidence }], accepted: [{ id: 'SEC-08', evidence }] }, NOW);
-  leave('open');
-  const result = audit({ ...dirs, machine: true, now: NOW });
-  const sec = result.results.find((r) => r.id === 'SEC-08');
-  assert.deepEqual([sec.status, sec.owner.answer, sec.leftOnPurpose], ['fail', 'open', '2026-12-24']);
-  assert.equal(JSON.parse(toBrief(result)).open.find((r) => r.id === 'SEC-08').leftOnPurpose, '2026-12-24');
-  leave('done');
-  assert.deepEqual([at('SEC-08', dirs).status, at('SEC-08', dirs).leftOnPurpose], ['pass', null]);
+  assert.deepEqual([sec.status, sec.owner, result.levels.security.possible], ['fail', undefined, 0]);
+  assert.doesNotMatch(`${toText(result)}${toBrief(result)}`, /on purpose|leftOnPurpose/);
+  assert.equal(cli(dirs, '--leave', 'SEC-01@00000000').status, 2);
 });
 
 test('a part that could not be read is not a question', (t) => {
@@ -75,23 +56,14 @@ test('a part that could not be read is not a question', (t) => {
 
 test('the levels count answers and say how many', (t) => {
   const dirs = world(t, { project: { 'vercel.json': '{}' } });
-  say('DEL-01', 'from-git', dirs);
-  const { levels } = audit({ ...dirs, machine: true, now: NOW });
+  const { levels } = audit({ ...dirs, machine: true, answers: say('DEL-01', 'from-git', dirs) });
   assert.deepEqual(levels.delivery, { proven: 1, possible: 2, saidByOwner: 1, readInCode: 0 });
-  assert.equal(audit({ ...dirs, machine: true, now: NOW, answers: false }).levels.delivery.proven, 0);
+  assert.equal(audit({ ...dirs, machine: true }).levels.delivery.proven, 0);
 });
 
-test('working trees of one repository share the answers, other projects do not', (t) => {
+test('the command takes what the report offers with the scan, writes nothing and remembers nothing', (t) => {
   const dirs = world(t, { project: { a: '1' } });
-  commitAll(dirs.root);
-  git(dirs.root, 'worktree', 'add', '-q', join(dirs.home, 'second'));
-  assert.equal(answersFile(dirs.root, dirs.home), answersFile(join(dirs.home, 'second'), dirs.home));
-  assert.notEqual(answersFile(dirs.root, dirs.home), answersFile(world(t).root, dirs.home));
-});
-
-test('the command saves what the report offers, and nothing else', (t) => {
-  const dirs = world(t, { project: { a: '1' } });
-  const before = fingerprint(dirs.root);
+  const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
   const { evidence } = JSON.parse(cli(dirs, '--json').stdout).results.find((r) => r.id === 'SEC-08');
   const secret = bait.github('typed');
   for (const bad of [`SEC-08=${secret}@${evidence}`, `SEC-08=yes@${evidence}`, `SEC-01=pass@${evidence}`, 'SEC-08=done', `constructor=tried@${evidence}`, `SEC-08=done@${evidence}\n`]) {
@@ -99,29 +71,10 @@ test('the command saves what the report offers, and nothing else', (t) => {
     assert.equal(run.status, 2, bad);
     assert.ok(!`${run.stdout}${run.stderr}`.includes(secret.slice(0, 12)));
   }
-  assert.equal(existsSync(join(dirs.home, '.config')), false);
-  assert.equal(cli(dirs, '--answer', `SEC-08=done@${evidence}`).status, 0);
-  assert.match(cli(dirs).stdout, /SEC-08: said by the owner on \d{4}-\d\d-\d\d: Yes, I have got in another way before/);
-  const file = answersFile(dirs.root, dirs.home);
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.deepEqual(readdirSync(dirname(file)).length, 1);
-  assert.equal(fingerprint(dirs.root), before);
-  assert.equal(cli(dirs, '--forget', 'SEC-08').status, 0);
+  for (const gone of [['--forget', 'SEC-08'], ['--no-answers'], ['--tried', 'x=dead']]) assert.equal(cli(dirs, ...gone).status, 2, gone[0]);
+  assert.match(cli(dirs, '--answer', `SEC-08=done@${evidence}`).stdout, /SEC-08: said by the owner: Yes, I have got in another way before/);
   assert.doesNotMatch(cli(dirs).stdout, /said by the owner/);
-});
-
-test('answers that cannot be read count for nothing and are not overwritten', (t) => {
-  const dirs = world(t);
-  const file = answersFile(dirs.root, dirs.home);
-  mkdirSync(dirname(file), { recursive: true });
-  for (const text of ['{ broken', '{"schemaVersion":9}', 'null', '{"schemaVersion":1,"answers":null,"accepted":{}}']) {
-    writeFileSync(file, text);
-    const result = audit({ ...dirs, machine: true, now: NOW });
-    assert.equal(result.answersBroken, true, text);
-    assert.match(toText(result), /could not be read/);
-    assert.equal(cli(dirs, '--forget', 'SEC-08').status, 2);
-    assert.equal(readFileSync(file, 'utf8'), text);
-  }
+  assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
 });
 
 test('every question can be asked: a pass, a failure, and room for "I do not know"', () => {

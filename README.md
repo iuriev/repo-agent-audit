@@ -20,7 +20,7 @@ Then type `/repo-agent-audit:audit` in a session. The scanner looks first. If it
 service can tell whether they still work, you are asked before anything is sent. Where code can settle a question, two agents
 read it without knowing of each other, and only what both find, with a file and a line, counts. You are
 asked only what neither can see, and only what you can answer at once or after a look at one page. "I do not know" is a
-good answer: the report then names the step that makes it known. A reading is saved and used again, so the same project gets the same result.
+good answer: the report then names the step that makes it known. Nothing is kept: the next run asks and reads again, and judges the project anew.
 
 The reading agents have no commands and no network. They cannot open env files or key files, and lines that may hold a
 key are hidden from them.
@@ -39,20 +39,19 @@ node repo-agent-audit/src/cli.js path/to/project --machine --github
 | (none) | reads only the project folder |
 | `--machine` | your own files outside it: SSH keys, saved sign-ins, shell history, Claude Code settings and session logs. Also compares the env files of the project's other git working trees |
 | `--github` | with `--machine`: asks the `gh` program what its access allows and how the branch that deploys is protected. Uses the network |
-| `--try-keys` | instead of scanning: asks the service that issued each key found in your histories whether it still works. A key goes only to its own service. `--help` lists the kinds of keys it can ask about |
+| `--try-keys` | with `--machine`, before the scan: asks the service that issued each key found in your histories whether it still works. A key goes only to its own service. `--help` lists the kinds of keys it can ask about |
 | `--json` | the result for a program |
 | `--brief` | the same in short, for an agent |
-| `--answer SEC-07=needed@1a2b3c4d` | saves an answer instead of scanning. The report shows the text to copy |
-| `--leave SEC-01@1a2b3c4d` | notes that you know a failure and leave it on purpose. It still fails. With the code of one of its lines (`--json`, `items`), only that line |
+| `--answer SEC-07=needed@1a2b3c4d` | an answer for this scan. The report shows the text to copy; add it and scan again |
 | `--reading ISO-05=everywhere@1a2b3c4d:src/jobs.js:12` | what an agent read in the code. Two have to agree |
 | `--trait SEC-16=sends-out:plugin:a@b/x.sh:12` | with `--reading`: something worth knowing that an agent saw |
-| `--forget SEC-07` | removes all of these |
-| `--no-answers` | leaves out what you answered before |
+| `--tried 1a2b3c4d=dead` | what `--try-keys` found in an earlier scan of this run, so that no key is sent twice |
 | `--min security=1` | exit code 1 when the proven level is lower |
 
 ## What it promises
 
-- It writes nothing into the project or the settings. Your answers are kept in `~/.config/repo-agent-audit`.
+- It writes nothing: not into the project, not into the settings, not into your home folder.
+- It remembers nothing. Every run starts from nothing and is not compared with an earlier one.
 - It never prints the value of a key: not masked, not shortened, not hashed. You see the name, the file and the line.
 - It runs no code of the project and follows no links out of it.
 - "Not checked" is never shown as "fine".
@@ -64,8 +63,8 @@ Each promise has a test in [`test/promises.test.js`](test/promises.test.js).
 `security  proven 0, possible 1` means: nothing found rules out level 1, but something was not checked. There is no
 average. One open road to production is enough for 0.
 
-An answer of yours is marked "said by the owner". It counts for 90 days, or until the scanner finds something else at
-that place. It fills a gap and never turns a failure into a pass.
+An answer of yours is marked "said by the owner". It counts for the scan it is given to and for no other. It fills a
+gap and never turns a failure into a pass.
 
 ## What it cannot see
 
@@ -77,7 +76,7 @@ that place. It fills a gap and never turns a failure into a pass.
 - Settings managed by your company, and tunnels opened by hand.
 - Whether two agents that agree are right: they can make the same mistake. The report names the lines, so look at them.
 - A key without a known form and without a telling name, when it also looks like an ordinary word.
-- Whether your answers are true. An agent that runs as you could also write that file: read the answers in the report.
+- Whether your answers are true. The report repeats each of them: read them there.
 
 ## Licence
 

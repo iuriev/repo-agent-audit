@@ -2,6 +2,7 @@
 
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { triedCode } from '../answers.js';
 import { isEnvFile } from '../collect/git.js';
 import { COPIED_PROGRAM } from '../collect/project.js';
 import { safeLabel } from '../collect/secrets.js';
@@ -340,8 +341,7 @@ export const security = [
       } catch {
         // The keys matter more than who uses them.
       }
-      const tried = (key) => facts.tried.find((t) => t.file === key.file && t.name === key.name && t.folder === key.folder && t.day >= key.day);
-      const seen = machine.traces.seen.map((key) => ({ ...key, state: tried(key)?.state }));
+      const seen = machine.traces.seen.map((key) => ({ ...key, state: facts.tried.get(triedCode(key)) }));
       const live = seen.filter((key) => key.state === 'works');
       const left = seen.filter((key) => key.state !== 'works' && key.state !== 'dead');
       const names = (keys) => [...new Set(keys.map((key) => `${key.file}  ${key.name}`))].sort();

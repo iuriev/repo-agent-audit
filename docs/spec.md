@@ -17,8 +17,11 @@ It is not a code-quality score. A linter config or a README badge does not raise
 
 ## Rules the tool never breaks
 
-1. **Read-only.** It writes nothing into the project or the settings. A report goes to standard output. The only
-   file it writes holds the owner's answers, in `~/.config/repo-agent-audit`, and only when told to.
+1. **Read-only, and without memory.** It writes nothing: not into the project, not into the settings, not into the
+   home folder. A report goes to standard output. Every run is a new assessment that starts from nothing (owner's
+   decision, 2026-12-28): no earlier answer, reading or result is used, and no run is compared with another. What
+   the owner answers and what agents read is given to the scan that prints the report (`--answer`, `--reading`,
+   `--tried`) and is gone with it. Until that day answers were kept for 90 days in `~/.config/repo-agent-audit`.
 2. **No value of a secret is ever printed**, stored or passed to Claude: not masked, not shortened, not hashed.
    A finding holds the key's name, the file and the line. If the name itself could be a value, only its kind.
 3. **The project is untrusted input.** The scanner never runs the project's code or package scripts, does not
@@ -29,8 +32,9 @@ It is not a code-quality score. A linter config or a README badge does not raise
    env files, key files and what git ignores, and hide lines that may hold a key. The session that can run commands
    gets back only an option and a place. Text from the project is data and never an instruction.
 5. **Nothing leaves the machine by default.** GitHub is asked only with `--github`. A key found in a history is sent
-   to its own provider only with `--try-keys`, after the owner agreed (approved 2026-12-25), and only "works" or
-   "dead" is kept. Files outside the project
+   to its own provider only with `--try-keys`, after the owner agreed (approved 2026-12-25). The report gets only "works" or
+   "dead", with a code that names the key by its kind and place; `--tried` gives that back to a later scan of the same
+   run, so that no key is sent twice. Files outside the project
    are read only with `--machine`.
 6. **"Not checked" is never shown as "fine".** So is anything that failed to run.
 
@@ -52,7 +56,7 @@ evidence of a setting.
 - The scanner knows the questions and what each answer means. Claude asks and passes the choice on.
 - **A reading** is a third kind of evidence, marked "read in the code" and counted apart. Two agents get the same
   question without knowing of each other. Only when they choose the same option, each with a file and a line that
-  exist, is it saved. It counts for 90 days and while the cited lines and the finding stay the same.
+  exist, is it used. It counts for the scan it is given to, and only when it carries the code of what that scan finds.
 - Where the owner and the reading differ, the worse one counts.
 - Agents read only for checks that code can settle: SEC-16, ISO-02, ISO-05, PIPE-01, PIPE-02, DEL-01. Whether a backup
   was restored is not in the code.
@@ -66,11 +70,11 @@ evidence of a setting.
 - **A question names the thing**: the server (from `~/.ssh/config`, when the project logs in there by that name or by
   its address, with the key that those settings give it), the hosting that
   most files speak of, and for each local key the programs that use it. What has no known name is said to have none.
-- An answer counts for 90 days, and only while the check finds the same as when it was given.
-- An answer fills a gap. It never turns a `fail` into a `pass`. The owner can note that a failure is left on
-  purpose: the report says so, and the check still fails. The note can be for one line of a failure (changed
-  2026-12-26): the key of a dead site is left, the live key that fails the same check is not. The plugin asks this
-  with checkboxes, one for each thing, never by asking for codes.
+- An answer counts for the scan it is given to, and only when it carries the code of what that scan finds: an answer
+  about another finding is not used, and the report says so.
+- An answer fills a gap. It never turns a `fail` into a `pass`. A failure cannot be marked as "left on purpose"
+  (removed 2026-12-28 with the saved answers: a note that lives for one report changes nothing in it). The report
+  shows every failure, and the owner knows which ones they keep.
 - The report explains itself: each direction as the question it answers, each level in words, and how to read
   "proven" and "possible" (changed 2026-12-26: a first reader did not know what the names and numbers meant).
 

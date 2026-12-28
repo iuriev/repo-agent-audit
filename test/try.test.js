@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { saveAnswers } from '../src/answers.js';
+import { triedCode } from '../src/answers.js';
 import { tryKeys } from '../src/try.js';
 import { bait, check, world } from './helpers.js';
 
@@ -39,18 +39,17 @@ test('dead only when every key is, and trouble on the way is not an answer', asy
   assert.equal((await tryKeys(other.root, other.home, answers({ 'eu.posthog.com': 403, 'us.posthog.com': 401 })))[0].state, 'works');
 });
 
-test('SEC-13 follows the trial, until a newer key appears', async (t) => {
-  const lines = [line(telegram('a'), '2026-09-01')];
-  const dirs = world(t, history(...lines));
-  const at = () => check('SEC-13', dirs);
+test('SEC-13 follows the trial of the same run, and the next run knows nothing of it', async (t) => {
+  const dirs = world(t, history(line(telegram('a'), '2026-09-01')));
+  const at = (tried) => check('SEC-13', dirs, { machine: true, ...(tried ? { tried } : {}) });
   assert.deepEqual([at().status, at().canTry.length], ['not checked', 1]);
   for (const [status, expected] of [[401, 'pass'], [200, 'fail'], [500, 'not checked']]) {
-    saveAnswers(dirs.root, dirs.home, { tried: await tryKeys(dirs.root, dirs.home, async () => ({ status })) });
-    assert.equal(at().status, expected);
-    assert.equal(at().canTry.length, 0);
+    const tried = new Map((await tryKeys(dirs.root, dirs.home, async () => ({ status }))).map((key) => [triedCode(key), key.state]));
+    assert.deepEqual([at(tried).status, at(tried).canTry.length], [expected, 0]);
+    assert.ok(!JSON.stringify([...tried]).includes('shop'));
   }
-  saveAnswers(dirs.root, dirs.home, { tried: [{ file: '~/.claude/history.jsonl', name: 'a Telegram bot token', folder: 'shop', day: '2026-08-01', state: 'dead' }] });
-  assert.equal(at().status, 'not checked');
+  assert.deepEqual([at().status, at().canTry.length], ['not checked', 1]);
+  assert.equal(at(new Map([['00000000', 'dead']])).status, 'not checked');
 });
 
 test('the name of an AWS key without its secret is no key', (t) => {

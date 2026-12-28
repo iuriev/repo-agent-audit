@@ -4,7 +4,6 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { audit } from '../src/audit.js';
-import { saveAnswers } from '../src/answers.js';
 import { toBrief, toText } from '../src/report.js';
 import { bait, check, commitAll, git, world } from './helpers.js';
 
@@ -129,22 +128,6 @@ test('SEC-16 does not ask about the plugin that this audit runs from, whatever i
   assert.equal(at('bbbb').evidence, first.evidence);
   writeFileSync(join(dirs.home, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'audit@market': true } }));
   assert.deepEqual([at('cccc').status, at('cccc').note], ['pass', 'audit@market: this audit runs from it, so it is not asked about']);
-});
-
-test('one line of a failure can be left on purpose while the others stay open', (t) => {
-  const dirs = world(t, { project: { '.env': env, 'old/wp-config.php': `<?php\ndefine('DB_PASSWORD', '${key}');\n` } });
-  const scan = () => audit({ ...dirs, machine: true });
-  const lines = () => one(scan(), 'SEC-01').items;
-  const old = lines().find((item) => item.text.startsWith('old/'));
-  assert.deepEqual(lines().map((item) => item.leftOnPurpose), [null, null]);
-  saveAnswers(dirs.root, dirs.home, { accepted: [{ id: 'SEC-01', evidence: old.code }] });
-  const after = one(scan(), 'SEC-01');
-  assert.deepEqual([after.status, after.leftOnPurpose, after.items.map((item) => Boolean(item.leftOnPurpose))], ['fail', null, [false, true]]);
-  assert.match(toText(scan()), /old\/wp-config\.php:2  DB_PASSWORD   \(left on purpose on \d{4}-\d\d-\d\d\)/);
-  saveAnswers(dirs.root, dirs.home, { accepted: [{ id: 'SEC-01', evidence: lines()[0].code }] });
-  assert.ok(one(scan(), 'SEC-01').leftOnPurpose);
-  saveAnswers(dirs.root, dirs.home, { forget: ['SEC-01'] });
-  assert.deepEqual(lines().map((item) => item.leftOnPurpose), [null, null]);
 });
 
 test('the report explains its directions and levels to somebody who sees it for the first time', (t) => {
