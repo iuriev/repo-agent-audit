@@ -108,7 +108,7 @@ cases('SEC-11', [
 ]);
 
 cases('SEC-12', [
-  ['no sandbox', {}, 'not checked'],
+  ['no sandbox and no session logs', {}, 'not checked'],
   ['a sandbox with both ways out', settings({ sandbox: { enabled: true } }), 'fail'],
   ['the file for one project wins', { project: { '.claude/settings.json': { sandbox: { enabled: true, allowUnsandboxedCommands: true, failIfUnavailable: true } }, '.claude/settings.local.json': { sandbox: { allowUnsandboxedCommands: false } } } }, 'pass'],
   ['a closed sandbox', settings({ sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true } }), 'pass'],

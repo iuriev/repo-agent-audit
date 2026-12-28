@@ -59,10 +59,14 @@ only what they can answer at once or after a look at one page.
      again. A reading with `misfit` in the result was about something else: take it out too.
 5. **Ask what is left.** Scan again if step 3 or 4 ran. The questions are the entries of `open` whose `question` has a
    `text`; an entry with only a `step` is not asked. If there are none, go on.
+   The entries of `yours` are never asked: no program on this machine can see them, and a word is no proof. They go
+   into the report.
    **Name the thing.** The owner has several projects, servers and accounts. Every question says which one is meant: the
    server, the hosting, the key, the file, the app, taken from `found`, `note` and `detail`. Never "the server" or "a
    key" when the scanner gave the name, and never a name that it did not give: then say that it is not known.
    When `detail` says where the answer may be written, give that place in the question.
+   A list of more than three things, such as keys or files, does not go into a question: say how many there are and
+   what they share, as `note` does, and that the list is in the report. Then give that list in the report.
    Say how many there are. Ask them with AskUserQuestion, up to four in one call. Write each one in this order, with
    an empty line between the parts, so that it can be read at a glance:
    1. **The question itself**, first and alone: one sentence that ends with a question mark and names the thing.
@@ -99,6 +103,9 @@ only what they can answer at once or after a look at one page.
    - **What could not be checked**: for each one line with the step that settles it, from `question.step`, otherwise from
      `note` and `next`. Never write that it is fine, and never tell the owner to
      find out where a key comes from: say where and when it was seen, what `detail` advises, and that no more is known;
+   - **What only you can check**, when `yours` is not empty: say once that no program on this machine can see
+     these, so they count for no level, neither for nor against. Then for each: what it is about and why in one
+     sentence, and its `step` as a numbered list, each address in full with `https://` and nothing touching it;
    - the one thing to do first, and why. Take it from the failures: never from what was not checked, and never from
      "perhaps". Do not advise to replace a key of production only because a local one has the same name: it may be
      another value, and replacing it can sign every user out. Call something proven only when `found` says it. If a step can hurt users or stop something, say so first.

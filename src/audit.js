@@ -5,7 +5,7 @@ import { security } from './checks/security.js';
 import { collectClaude, pluginFolders } from './collect/claude.js';
 import { collectMentions } from './collect/mentions.js';
 import { Project } from './collect/files.js';
-import { collectGit, commitsBehind, isEnvFile } from './collect/git.js';
+import { collectGit, commitsBehind, isEnvFile, localOnly } from './collect/git.js';
 import { collectGitHub } from './collect/github.js';
 import { collectIsolation } from './collect/isolation.js';
 import { collectMachine } from './collect/machine.js';
@@ -101,6 +101,7 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     project: () => collectProject(project),
     mentions: () => collectMentions(project, [...new Set([...facts.project.keys.filter((key) => isEnvFile(key.file)), ...(facts.machine?.traces.seen ?? [])].map((key) => key.name).filter((name) => /^\w+$/.test(name)))], facts.machine?.hosts ?? [], (facts.machine?.sshKeys ?? []).map((key) => key.name), facts.machine?.hostKeys ?? []),
     git: () => collectGit(project.root),
+    localKeyFiles: () => localOnly(project.root, [...new Set(facts.project.keys.map((key) => key.file))]),
     claude: () => collectClaude(project, machine ? home : null),
     isolation: () => collectIsolation(project, machine),
     pipeline: () => collectPipeline(project, machine ? home : null),
@@ -136,7 +137,7 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     } catch (error) {
       result = { status: 'not checked', found: [], note: error instanceof NotCollected ? `Could not read this part: ${error.message}.` : 'The check itself broke.' };
     }
-    const shown = { ...check, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable };
+    const shown = { ...check, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable, step: result.step ?? undefined };
     const { askable, basis, ...complete } = withOwner(shown, { answers, readings }, () => (reader ??= new Reader(project, () => (machine ? pluginFolders(project, home) : []))));
     return complete;
   });

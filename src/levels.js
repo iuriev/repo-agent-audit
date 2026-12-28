@@ -7,7 +7,7 @@ export function levelsOf(results) {
     while (level < MAX_LEVEL && results.filter((r) => r.level <= level + 1).every((r) => allowed.includes(r.status))) level += 1;
     return level;
   };
-  return { proven: upTo(['pass', 'not applicable']), possible: upTo(['pass', 'not applicable', 'not checked']) };
+  return { proven: upTo(['pass', 'not applicable', 'yours to check']), possible: upTo(['pass', 'not applicable', 'yours to check', 'not checked']) };
 }
 
 /** What each direction asks and what each level means, in words for somebody who never saw this tool. */
@@ -18,4 +18,4 @@ export const LEGEND = {
   delivery: { asks: 'How does a new version get out, and can it be taken back?', levels: ['by hand', 'one repeatable deploy from CI', 'the rollback and the restore of a backup were tried'] },
   fleet: { asks: 'What happens when an agent works and nobody watches?', levels: ['an agent is safe only while somebody watches', 'runs without a person are limited and guarded', 'the same guards hold wherever the agent runs'] },
 };
-export const HOW_TO_READ = 'Levels go from 0 to 2, higher is safer. "Proven" is the level that the evidence shows. "Possible" is the level that could be reached once everything not checked is settled. One failure is enough to hold a direction down: there is no average.';
+export const HOW_TO_READ = 'Levels go from 0 to 2, higher is safer. "Proven" is the level that the evidence shows. "Possible" is the level that could be reached once everything not checked is settled. One failure is enough to hold a direction down: there is no average. What no program on this machine can see is listed apart as yours to check, and is no part of a level.';

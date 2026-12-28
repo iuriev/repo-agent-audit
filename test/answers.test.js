@@ -15,17 +15,17 @@ const cli = (dirs, ...args) => spawnSync(process.execPath, [CLI, dirs.root, ...a
 
 test('each kind of answer gives its verdict and is marked as the owner’s word', (t) => {
   const dirs = world(t);
-  for (const [option, status] of [['done', 'pass'], ['open', 'fail'], ['no-server', 'not applicable']]) {
-    const result = at('SEC-08', dirs, { answers: say('SEC-08', option, dirs) });
-    assert.deepEqual([result.status, result.owner], [status, { answer: option, text: QUESTIONS['SEC-08'].options.find((o) => o.id === option).text }]);
+  for (const [option, status] of [['tried', 'pass'], ['untried', 'fail'], ['nothing', 'not applicable']]) {
+    const result = at('DEL-02', dirs, { answers: say('DEL-02', option, dirs) });
+    assert.deepEqual([result.status, result.owner], [status, { answer: option, text: QUESTIONS['DEL-02'].options.find((o) => o.id === option).text }]);
   }
 });
 
 test('an answer counts for the scan it is given to, and the next one starts from nothing', (t) => {
   const dirs = world(t);
-  const answers = say('SEC-08', 'done', dirs);
-  assert.equal(at('SEC-08', dirs, { answers }).status, 'pass');
-  const next = at('SEC-08', dirs);
+  const answers = say('DEL-02', 'tried', dirs);
+  assert.equal(at('DEL-02', dirs, { answers }).status, 'pass');
+  const next = at('DEL-02', dirs);
   assert.deepEqual([next.status, next.owner, next.misfit], ['not checked', undefined, false]);
   assert.equal(existsSync(join(dirs.home, '.config')), false);
 });
@@ -64,15 +64,15 @@ test('the levels count answers and say how many', (t) => {
 test('the command takes what the report offers with the scan, writes nothing and remembers nothing', (t) => {
   const dirs = world(t, { project: { a: '1' } });
   const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
-  const { evidence } = JSON.parse(cli(dirs, '--json').stdout).results.find((r) => r.id === 'SEC-08');
+  const { evidence } = JSON.parse(cli(dirs, '--json').stdout).results.find((r) => r.id === 'DEL-02');
   const secret = bait.github('typed');
-  for (const bad of [`SEC-08=${secret}@${evidence}`, `SEC-08=yes@${evidence}`, `SEC-01=pass@${evidence}`, 'SEC-08=done', `constructor=tried@${evidence}`, `SEC-08=done@${evidence}\n`]) {
+  for (const bad of [`DEL-02=${secret}@${evidence}`, `DEL-02=yes@${evidence}`, `SEC-01=pass@${evidence}`, 'DEL-02=tried', `constructor=tried@${evidence}`, `DEL-02=tried@${evidence}\n`]) {
     const run = cli(dirs, '--answer', bad);
     assert.equal(run.status, 2, bad);
     assert.ok(!`${run.stdout}${run.stderr}`.includes(secret.slice(0, 12)));
   }
-  for (const gone of [['--forget', 'SEC-08'], ['--no-answers'], ['--tried', 'x=dead']]) assert.equal(cli(dirs, ...gone).status, 2, gone[0]);
-  assert.match(cli(dirs, '--answer', `SEC-08=done@${evidence}`).stdout, /SEC-08: said by the owner: Yes, I have got in another way before/);
+  for (const gone of [['--forget', 'DEL-02'], ['--no-answers'], ['--tried', 'x=dead']]) assert.equal(cli(dirs, ...gone).status, 2, gone[0]);
+  assert.match(cli(dirs, '--answer', `DEL-02=tried@${evidence}`).stdout, /DEL-02: said by the owner: Yes, and it was tried with the present database/);
   assert.doesNotMatch(cli(dirs).stdout, /said by the owner/);
   assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
 });
@@ -98,8 +98,9 @@ test('the short form keeps every open check and its question, and is short', (t)
   const brief = JSON.parse(run.stdout);
   const full = JSON.parse(cli(dirs, '--machine', '--json').stdout).results;
   assert.deepEqual(brief.open.map((r) => r.id), full.filter((r) => ['fail', 'not checked'].includes(r.status)).map((r) => r.id));
+  assert.deepEqual(brief.yours.map((r) => [r.id, Boolean(r.step)]), full.filter((r) => r.status === 'yours to check').map((r) => [r.id, true]));
   assert.ok(brief.open.every((r) => Boolean(r.question) === Boolean(full.find((f) => f.id === r.id).question)));
-  assert.equal(brief.open.length + brief.settled.length, full.length);
+  assert.equal(brief.open.length + brief.yours.length + brief.settled.length, full.length);
   assert.ok(run.stdout.length < 25_000, String(run.stdout.length));
 });
 

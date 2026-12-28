@@ -15,10 +15,10 @@ test('SEC-09: a list of production keys in the project counts like the secrets o
   const deploy = '.github/workflows/deploy.yml';
   const viaSsh = `on: push\njobs:\n  deploy:\n    steps:\n      - run: ssh me@host ./deploy.sh\n        env:\n          K: \${{ secrets.VPS_SSH_KEY }}\n          H: \${{ secrets.VPS_HOST }}\n`;
   const listed = check('SEC-09', world(t, { project: { '.env': env, [deploy]: viaSsh, 'deploy/.env.production.example': 'API_KEY=\nSITE_URL=\n' } }));
-  assert.deepEqual([listed.status, listed.found], ['not checked', ['API_KEY']]);
+  assert.deepEqual([listed.status, listed.found], ['yours to check', ['API_KEY']]);
   assert.match(listed.note, /^deploy\/\.env\.production\.example lists keys of the same names/);
   const onServer = check('SEC-09', world(t, { project: { '.env': env, [deploy]: viaSsh } }));
-  assert.deepEqual([onServer.status, onServer.found], ['not checked', ['API_KEY']]);
+  assert.deepEqual([onServer.status, onServer.found], ['yours to check', ['API_KEY']]);
   assert.match(onServer.note, /only what opens the server/);
 });
 
@@ -38,7 +38,25 @@ test('SEC-01: a key inside a copied program is said to be perhaps not the ownerâ
 test('a key is said to be used only by files of the project, not by what git ignores', (t) => {
   const dirs = world(t, { project: { '.env': env, '.gitignore': '.env\n.reviews/\n', '.reviews/one.js': 'API_KEY\n', 'notes/change.diff': '+API_KEY\n', 'src/mail.js': 'send(process.env.API_KEY);\n' } });
   git(dirs.root, 'init', '-q', '-b', 'main');
-  assert.deepEqual(check('SEC-01', dirs).detail, ['API_KEY  used by src/mail.js']);
+  assert.deepEqual(check('SEC-01', dirs).detail, ['.env:1  API_KEY', 'API_KEY  used by src/mail.js']);
+});
+
+test('SEC-01: a key that only this machine holds does not hold level 1, one that git holds or held does', (t) => {
+  const at = (ignore, commit) => {
+    const dirs = world(t, { project: { '.dev.vars': `API_KEY=${bait.plain('dev')}\n`, '.gitignore': ignore } });
+    git(dirs.root, 'init', '-q', '-b', 'main');
+    if (commit) {
+      git(dirs.root, 'add', '-f', '.dev.vars');
+      git(dirs.root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'x');
+      git(dirs.root, 'rm', '-q', '--cached', '.dev.vars');
+    }
+    return [check('SEC-01', dirs), check('SEC-17', dirs, { machine: true })];
+  };
+  const [local, reach] = at('.dev.vars\n');
+  assert.deepEqual([local.status, local.note, local.detail], ['pass', '1 filled key lies only in local files that git ignores and never held: SEC-17 weighs them', ['.dev.vars:1  API_KEY', 'API_KEY  no program here uses it: the line can probably go']]);
+  assert.deepEqual([reach.status, reach.level, reach.detail], ['fail', 2, ['.dev.vars:1  API_KEY']]);
+  assert.equal(at('\n')[0].status, 'fail', 'git does not ignore it');
+  assert.equal(at('.dev.vars\n', true)[0].status, 'fail', 'git held it once');
 });
 
 test('SEC-08: a server written as an address gets the name from the SSH settings, and only its keys are shown', (t) => {
@@ -111,7 +129,7 @@ test('a task of this machine for another folder is not shown here', (t) => {
   const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>cd ~/videos && claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
   const dirs = world(t, { home: { 'Library/LaunchAgents/night.plist': plist } });
   assert.equal(check('SEC-18', dirs).status, 'pass');
-  assert.deepEqual([check('FLEET-01', dirs).status, check('FLEET-01', dirs).found], ['not checked', []]);
+  assert.deepEqual([check('FLEET-01', dirs).status, check('FLEET-01', dirs).found], ['yours to check', []]);
 });
 
 test('SEC-16 does not ask about the plugin that this audit runs from, whatever its version', (t) => {

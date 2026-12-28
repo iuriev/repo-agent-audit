@@ -64,5 +64,5 @@ test('SEC-09 names only keys that the deploy gives to production', (t) => {
   const deploy = (name) => ({ '.env': `API_KEY=${bait.plain('one')}\n`, '.github/workflows/deploy.yml': `on: push\njobs:\n  deploy:\n    steps:\n      - run: scp -r dist me@host:/srv\n        env:\n          X: \${{ secrets.${name} }}\n` });
   assert.equal(check('SEC-09', world(t, { project: deploy('OTHER_KEY') })).status, 'pass');
   const shared = check('SEC-09', world(t, { project: deploy('API_KEY') }));
-  assert.deepEqual([shared.status, shared.found, shared.question], ['not checked', ['API_KEY'], undefined]);
+  assert.deepEqual([shared.status, shared.found, shared.question], ['yours to check', ['API_KEY'], undefined]);
 });

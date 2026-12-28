@@ -1,5 +1,5 @@
 import { safeLabel } from '../collect/secrets.js';
-import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
+import { at, fail, none, pass, question, unknown, withDetail, yours } from './results.js';
 import { OF_THE_MACHINE } from './security.js';
 
 const NEEDS_GITHUB = 'Run again with --machine --github to ask GitHub.';
@@ -178,8 +178,8 @@ const delivery = [
       ];
       if (open.length > 0) return fail(open);
       return backups.length > 0
-        ? withDetail(question('When a copy was last brought back cannot be seen from here.', backups.slice(0, 6)), restoreNotes.map((place) => `${place}  speaks of a restore that was tested: look there first`))
-        : question('There is a database and nothing here speaks of backups. Where are they, and when was one last restored?', production);
+        ? withDetail(yours('When a copy was last brought back cannot be seen from here.', backups.slice(0, 6), 'Bring the last copy back into an empty database once, look whether the data is there, and write down the date.'), restoreNotes.map((place) => `${place}  speaks of a restore that was tested: look there first`))
+        : yours('There is a database, and nothing here speaks of backups. Where they are and whether one was ever brought back cannot be seen from here.', production, 'Bring the last copy back into an empty database once, look whether the data is there, and write down the date.');
     },
   },
 ].map((check) => ({ ...check, direction: 'delivery' }));
@@ -198,7 +198,7 @@ const fleet = [
         return missing.length > 0 ? [`${at(r)}  ${missing.join(', ')}`] : [];
       });
       if (bad.length > 0) return withDetail(fail(bad), runs.some((r) => r.ofThisMachine) ? [OF_THE_MACHINE] : []);
-      return unread(facts) ?? (question(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Does an agent work without you anywhere else: in the cloud, on a schedule, in a loop?${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r))));
+      return unread(facts) ?? yours(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Whether an agent works without you anywhere else, in the cloud, on a schedule or in a loop, cannot be seen from here.${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r)), 'Look where your agents can run without you, for Claude Code at https://claude.ai/code : each such run needs a limit of time and of turns or money.');
     },
   },
   {

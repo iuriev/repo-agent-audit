@@ -88,8 +88,8 @@ test('a scan leaves the project and the home folder as they were, and remembers 
   const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
   const first = audit({ ...dirs, machine: true });
   assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
-  const told = audit({ ...dirs, machine: true, answers: [{ id: 'SEC-08', option: 'done', evidence: first.results.find((r) => r.id === 'SEC-08').evidence }] });
-  assert.equal(told.results.find((r) => r.id === 'SEC-08').status, 'pass');
+  const told = audit({ ...dirs, machine: true, answers: [{ id: 'DEL-02', option: 'tried', evidence: first.results.find((r) => r.id === 'DEL-02').evidence }] });
+  assert.equal(told.results.find((r) => r.id === 'DEL-02').status, 'pass');
   assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before, 'an answer is kept nowhere');
   assert.deepEqual(audit({ ...dirs, machine: true }), first, 'the next run starts from nothing');
 });

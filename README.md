@@ -77,6 +77,9 @@ gap and never turns a failure into a pass.
 - Settings managed by your company, and tunnels opened by hand.
 - Whether two agents that agree are right: they can make the same mistake. The report names the lines, so look at them.
 - A key without a known form and without a telling name, when it also looks like an ordinary word.
+- Which GitHub Apps may write to the repository, a second way into your server, whether a backup was ever restored,
+  and agents that run somewhere else. The report lists these as yours to check, with the page or the step for each.
+  They count for no level.
 - Whether your answers are true. The report repeats each of them: read them there.
 
 ## Licence

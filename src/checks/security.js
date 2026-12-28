@@ -8,9 +8,10 @@ import { COPIED_PROGRAM } from '../collect/project.js';
 import { safeLabel } from '../collect/secrets.js';
 import { LATEST } from '../collect/sessions.js';
 import { TRYABLE } from '../try.js';
-import { at, fail, none, pass, question, unknown, withDetail } from './results.js';
+import { at, fail, none, pass, question, unknown, withDetail, yours } from './results.js';
 
-const ENDS_WITH_SEC_01 = 'Whether the values are the same cannot be seen from here. It settles itself when SEC-01 is mended: with test values in the local files there is nothing left to compare.';
+const ENDS_WITH_SEC_01 = 'Whether the values are the same cannot be seen from here: no program on this machine is shown the keys of production.';
+const OWN_KEYS = 'Open the provider of each key and look: production must have a key of its own, and the local one must be another, with a spending limit where the provider has one. If they are the same value, make a new key for production.';
 // Secrets of a deploy that get it to the server and say nothing about the keys of the application.
 const REACHES_SERVER = /SSH|HOST|PORT|USER|REGISTRY|DOCKER|GHCR|KUBE|DEPLOY/i;
 const NEEDS_MACHINE = 'Run again with --machine to look at your own files outside the project.';
@@ -78,6 +79,17 @@ function ownRuns(facts) {
   }
 }
 
+/** The filled keys of the project that lie only in files that git ignores and never held. */
+function localKeys(facts) {
+  let files;
+  try {
+    files = facts.localKeyFiles;
+  } catch {
+    return [];
+  }
+  return facts.project.keys.filter((key) => files.has(key.file));
+}
+
 function scope({ project }) {
   const { tooLarge, unreadable, truncated } = project.notes;
   if (truncated) return 'the project has too many files, some were not read';
@@ -122,11 +134,15 @@ export const security = [
       } catch {
         // Keys found in the files must be shown even when git does not answer.
       }
-      const keys = [...facts.project.keys, ...(git?.configKeys ?? [])];
+      // A key in a file that git ignores and never held cannot leave through git. An agent can still read it, and
+      // that is weighed at level 2 by SEC-17 (owner's decision, 2026-12-28: a local dev key must not hold level 1).
+      const local = localKeys(facts);
+      const keys = [...facts.project.keys.filter((key) => !local.includes(key)), ...(git?.configKeys ?? [])];
       const copied = [...new Set(keys.filter((key) => COPIED_PROGRAM.test(key.file)).map((key) => key.file))].map((file) => `${file}  is a copy of somebody else’s program: the key may be its author’s and known to everybody. You cannot replace such a key; take the copy out of the project if nobody needs it`);
       if (keys.length > 0) return withDetail(fail(keys.map((key) => `${at(key)}  ${key.name}`), scope(facts)), [...usesOf(facts, [...new Set(keys.map((key) => key.name))]), ...copied]);
       if (!git) return unknown('Nothing in the files, but the settings of git could not be read.');
-      return scope(facts) ? unknown(`Nothing in what was read, but ${scope(facts)}.`) : pass();
+      if (scope(facts)) return unknown(`Nothing in what was read, but ${scope(facts)}.`);
+      return local.length > 0 ? withDetail(pass(`${local.length} filled key${local.length === 1 ? ' lies' : 's lie'} only in local files that git ignores and never held: SEC-17 weighs them`), [...local.map((key) => `${at(key)}  ${key.name}`), ...usesOf(facts, [...new Set(local.map((key) => key.name))])]) : pass();
     },
   },
   {
@@ -239,7 +255,8 @@ export const security = [
     why: 'An app with write access is another way to production, and no program on this machine can see it.',
     next: 'Open https://github.com/settings/installations and take this repository out of every app that does not need it.',
     run({ repository }) {
-      return question(`Which apps may write is shown only on the website of GitHub.${repository ? ` The apps that reach this repository: https://github.com/${repository}/settings/installations` : ''}`, repository ? [repository] : []);
+      const pages = [repository && `the apps that reach this repository are listed at https://github.com/${repository}/settings/installations`, 'every app of your account is listed at https://github.com/settings/installations'].filter(Boolean);
+      return yours('Which apps may write is shown only on the website of GitHub: no token on this machine is told.', repository ? [repository] : [], `Open the page: ${pages.join(', and ')} . Press Configure next to each app. Under Permissions, "Read and write access to code" means that the app can change code. Take this repository away from an app that writes and that you do not need.`);
     },
   },
   {
@@ -257,9 +274,16 @@ export const security = [
       const named = new Set(servers.map(({ name }) => name));
       const ofServer = (key) => hosts.filter((host) => host.key === key && named.has(host.name)).map((host) => host.name);
       const ofOthers = (key) => named.size > 0 && ofServer(key).length === 0 && hosts.some((host) => host.key === key);
-      const note = hosting ? `The project speaks of ${hosting.name}. The way in without a key: ${hosting.console}.` : 'A way in that needs none of these keys cannot be seen from here.';
-      const keys = (machine?.sshKeys ?? []).filter((key) => !ofOthers(key.name)).map((key) => `${key.name}  ${PROTECTION[key.protection]}${ofServer(key.name).length > 0 ? `, the key of ${ofServer(key.name).map(safeLabel).join(' and ')} in ~/.ssh/config` : ''}`);
-      return withDetail(question(note, found), keys);
+      const shown = (machine?.sshKeys ?? []).filter((key) => !ofOthers(key.name));
+      // The question gets how many keys there are and what they share. Their names are detail, for the report.
+      const kinds = [...new Set(shown.map((key) => PROTECTION[key.protection]))];
+      const note = [
+        servers.length === 0 && 'The project names no server.',
+        shown.length > 0 && `SSH keys on this machine: ${shown.length}${kinds.length === 1 ? `, ${shown.length === 1 ? 'it is' : 'each'} ${kinds[0]}` : ''}.`,
+        hosting ? `The project speaks of ${hosting.name}. The way in without a key: ${hosting.console}.` : 'A way in that needs none of these keys cannot be seen from here.',
+      ].filter(Boolean).join(' ');
+      const keys = shown.map((key) => `${key.name}  ${PROTECTION[key.protection]}${ofServer(key.name).length > 0 ? `, the key of ${ofServer(key.name).map(safeLabel).join(' and ')} in ~/.ssh/config` : ''}`);
+      return withDetail(yours(note, found, 'Get in once without any key of this computer: open the server on the website of your hosting and use its web console.'), keys);
     },
   },
   {
@@ -273,14 +297,14 @@ export const security = [
       const names = [...new Set(project.keys.filter((key) => isEnvFile(key.file)).map((key) => key.name))].sort();
       if (names.length === 0) return none('the local env files hold no filled keys now');
       const shared = names.filter((name) => pipeline.secretNames.includes(name));
-      if (shared.length > 0) return withDetail(unknown(`Production gets keys of the same names. ${ENDS_WITH_SEC_01}`, shared), usesOf(facts, shared));
+      if (shared.length > 0) return withDetail(yours(`Production gets keys of the same names. ${ENDS_WITH_SEC_01}`, shared, OWN_KEYS), usesOf(facts, shared));
       // A list of what production needs, kept in the project, names its keys as well as a workflow does.
       const { file, names: listed } = pipeline.productionEnv;
       const written = names.filter((name) => listed.includes(name));
-      if (written.length > 0) return withDetail(unknown(`${file} lists keys of the same names for production. ${ENDS_WITH_SEC_01}`, written), usesOf(facts, written));
+      if (written.length > 0) return withDetail(yours(`${file} lists keys of the same names for production. ${ENDS_WITH_SEC_01}`, written, OWN_KEYS), usesOf(facts, written));
       // Only a deploy that takes its keys from GitHub tells which ones production gets.
-      if (pipeline.deploys.length === 0 || pipeline.secretNames.length === 0) return unknown(ENDS_WITH_SEC_01, names);
-      if (!pipeline.secretNames.some((name) => !REACHES_SERVER.test(name))) return unknown(`The deploy takes from GitHub only what opens the server. The keys of production are kept there and cannot be seen from here. ${ENDS_WITH_SEC_01}`, names);
+      if (pipeline.deploys.length === 0 || pipeline.secretNames.length === 0) return yours(ENDS_WITH_SEC_01, names, OWN_KEYS);
+      if (!pipeline.secretNames.some((name) => !REACHES_SERVER.test(name))) return yours(`The deploy takes from GitHub only what opens the server. The keys of production are kept there and cannot be seen from here. ${ENDS_WITH_SEC_01}`, names, OWN_KEYS);
       return pass('the deploy gives production no key of these names');
     },
   },
@@ -317,17 +341,21 @@ export const security = [
   {
     id: 'SEC-12',
     level: 2,
-    title: 'The sandbox cannot be left silently',
-    why: 'By default a blocked command may be repeated outside the sandbox, and a sandbox that cannot start is skipped.',
-    next: 'Set sandbox.allowUnsandboxedCommands to false and sandbox.failIfUnavailable to true.',
+    title: 'Commands run in a sandbox that cannot be left silently',
+    why: 'Text that somebody else wrote, such as a web page, a mail or an issue, can hold a command for the agent. Without a sandbox it runs on the machine itself. And by default a blocked command may be repeated outside the sandbox, and a sandbox that cannot start is skipped.',
+    next: 'Set sandbox.enabled to true, sandbox.allowUnsandboxedCommands to false and sandbox.failIfUnavailable to true. Or let agents work only in a container.',
     run(facts) {
       if (!facts.machine) return unknown(NEEDS_MACHINE);
       if (facts.claude.broken.length > 0) return unknown(`Could not read ${facts.claude.broken.join(', ')}.`);
       const sandbox = effectiveSandbox(facts.claude.settings);
       if (sandbox.enabled !== true) {
+        // Nobody is asked whether agents read foreign text: an answer is not proof. And a sandbox that is off is no
+        // failure by itself (owner's decision, 2026-12-28): it fails only where sessions are seen to read such text.
         const { container, traces } = facts.machine;
-        if (!container && traces.sessions.foreign > 0) return withDetail(fail(['the sandbox is off', 'sessions on this machine read text from outside']), [`${ofSessions(traces.sessions.foreign, traces.sessions)}: ${traces.sessions.kinds.join(', ')}`]);
-        return question('The sandbox is off. Do agents that read foreign text run in a container or a virtual machine?');
+        if (container) return pass('the sandbox is off, but this scan runs inside a container');
+        if (traces.sessions.foreign > 0) return withDetail(fail(['the sandbox is off', 'sessions on this machine read text from outside']), [`${ofSessions(traces.sessions.foreign, traces.sessions)}: ${traces.sessions.kinds.join(', ')}`, 'If your agents work only in a container, run this audit there: it judges the machine that it runs on']);
+        if (traces.sessions.total === 0) return unknown('The sandbox is off, and there are no session logs to show whether agents read text from outside.');
+        return none(`the sandbox is off, and the last ${traces.sessions.total} session${traces.sessions.total === 1 ? '' : 's'} read no text from outside`);
       }
       const found = [];
       if (sandbox.allowUnsandboxedCommands !== false) found.push('sandbox.allowUnsandboxedCommands  is not false');
@@ -436,8 +464,11 @@ export const security = [
         machine.profileKeys.length > 0 && 'keys in a shell profile',
         machine.sshKeys.some((key) => key.protection === 'none') && 'an SSH key without a passphrase',
       ].filter(Boolean);
-      if (sessions.foreign > 0 && reach.length > 0) return withDetail(fail(['sessions read text from outside', `the same sessions could read ${reach.join(', ')}`]), [`${ofSessions(sessions.foreign, sessions)}: ${sessions.kinds.join(', ')}`]);
-      return question('The latest sessions show no such case. Does one session both read websites, mail or comments and reach keys or production?');
+      // Nobody is asked whether a session reads foreign text (owner's decision, 2026-12-28): an agent that can run a
+      // command can fetch a page. So what counts is what such a session could reach, and that is seen from here.
+      if (reach.length === 0) return pass('a session here finds no key within its reach');
+      const read = sessions.foreign > 0;
+      return withDetail(fail([read ? 'sessions read text from outside' : 'a session here can read text from outside', `the same sessions could read ${reach.join(', ')}`]), [...(read ? [`${ofSessions(sessions.foreign, sessions)}: ${sessions.kinds.join(', ')}`] : []), ...project.keys.map((key) => `${at(key)}  ${key.name}`)]);
     },
   },
   {

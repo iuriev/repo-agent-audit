@@ -4,7 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { findFilledKeys, secretKind } from './secrets.js';
 
 const MAX_BLOBS = 400;
-export const isEnvFile = (path) => /(?:^|\/)(?:\.env(?:\.[^/]+)?|[^/]+\.env)$/.test(path);
+// `.dev.vars` is the local env file of Cloudflare's wrangler.
+export const isEnvFile = (path) => /(?:^|\/)(?:\.(?:env|dev\.vars)(?:\.[^/]+)?|[^/]+\.env)$/.test(path);
 
 // A repository can name programs for git to run (a file monitor, a signature checker, a pager), so
 // every such setting is overridden, and nothing is fetched.
@@ -68,6 +69,16 @@ export function worktrees(root) {
   });
 }
 
+/**
+ * Of these files, those that only this machine has: git ignores them now and never held them, on any branch.
+ * A key there cannot leave through git. Outside a repository nothing is ignored, so the set is empty.
+ */
+export function localOnly(root, files) {
+  if (files.length === 0 || !insideRepository(root)) return new Set();
+  const names = new Set(git(root, ['ls-files', '-z', '--full-name', '--others', '--ignored', '--exclude-standard', '--', ...files.map((file) => `:(top,literal)${file}`)]).split('\0').filter(Boolean));
+  return new Set(files.filter((file) => names.has(file) && git(root, ['log', '--all', '--format=%H', '-1', '--', `:(top,literal)${file}`]).trim() === ''));
+}
+
 export function collectGit(root) {
   if (!insideRepository(root)) return { repository: false, configKeys: [] };
   // A repository that git refuses to open is not the same as no repository: this one throws.
@@ -82,7 +93,7 @@ export function collectGit(root) {
     hasCommits = false;
   }
   if (hasCommits) {
-    const log = git(root, ['log', '--all', '--format=', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-m', '-z', '--', ':(top,glob)**/.env*', ':(top,glob)**/*.env']).split('\0');
+    const log = git(root, ['log', '--all', '--format=', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-m', '-z', '--', ':(top,glob)**/.env*', ':(top,glob)**/*.env', ':(top,glob)**/.dev.vars*']).split('\0');
     for (let i = 0; i + 1 < log.length; i += 2) {
       const hash = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [AM]/.exec(log[i].trim())?.[1];
       if (hash && isEnvFile(log[i + 1])) blobs.set(hash, log[i + 1]);

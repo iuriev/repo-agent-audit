@@ -64,11 +64,14 @@ test('SEC-18: a scheduled task without questions', (t) => {
   assert.equal(check('SEC-18', task('--permission-mode auto')).status, 'pass');
 });
 
-test('SEC-12 and SEC-17 fail on what sessions did, and silence is not a pass', (t) => {
+test('SEC-12 and SEC-17 ask nobody: a sandbox that is off fails only where sessions read foreign text', (t) => {
   const dirs = world(t);
-  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['not checked', 'not checked']);
-  logs(dirs, { 'a.jsonl': [mode('auto'), tool('WebSearch', { query: 'x' })] });
-  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['fail', 'not checked']);
+  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['not checked', 'pass']);
+  logs(dirs, { 'a.jsonl': [mode('auto')] });
+  assert.deepEqual([check('SEC-12', dirs).status, check('SEC-12', dirs).note], ['not applicable', 'the sandbox is off, and the last 1 session read no text from outside']);
+  logs(dirs, { 'b.jsonl': [mode('auto'), tool('WebSearch', { query: 'x' })] });
+  assert.deepEqual(['SEC-12', 'SEC-17'].map((id) => check(id, dirs).status), ['fail', 'pass']);
+  assert.deepEqual(check('SEC-12', dirs).found, ['the sandbox is off', 'sessions on this machine read text from outside']);
   writeFileSync(join(dirs.root, '.env'), `API_KEY=${bait.plain('one')}\n`);
   assert.deepEqual([check('SEC-17', dirs).status, check('SEC-17', dirs).found[1]], ['fail', 'the same sessions could read keys in the project']);
 });

@@ -146,10 +146,10 @@ cases('DEL-01', [
   ['nothing', {}, 'not checked'],
   ['a workflow that only tests', { ...manifest, ...CI }, 'not checked'],
 ]);
-test('DEL-02 and DEL-03 never pass by themselves', (t) => {
+test('DEL-02 never passes by itself, and DEL-03 is left to the owner without a pass', (t) => {
   const dirs = world(t, { project: { 'rollback.sh': 'x\n', 'deploy/backup/run.sh': 'x\n', 'old-backup-2020/site/a.js': 'x\n' } });
   assert.deepEqual([check('DEL-02', dirs).status, check('DEL-02', dirs).found], ['not checked', ['rollback.sh']]);
-  assert.deepEqual([check('DEL-03', dirs).status, check('DEL-03', dirs).found], ['not checked', ['deploy/backup/run.sh']]);
+  assert.deepEqual([check('DEL-03', dirs).status, check('DEL-03', dirs).found], ['yours to check', ['deploy/backup/run.sh']]);
 });
 
 test('DEL-02: no rollback is a failure only when something is deployed from here', (t) => {
@@ -169,23 +169,23 @@ test('DEL-03: a key on this machine that opens the copies is a failure, any othe
   const project = { 'deploy/backup/run.sh': 'REMOTE="${REMOTE:-gdrive:copies}"\nrclone copy x "$REMOTE"\n' };
   const at = (home) => check('DEL-03', world(t, { project, home }));
   assert.deepEqual([at(conf('gdrive')).status, at(conf('gdrive')).found.length], ['fail', 1]);
-  assert.equal(at(conf('music')).status, 'not checked');
-  assert.equal(at({}).status, 'not checked');
+  assert.equal(at(conf('music')).status, 'yours to check');
+  assert.equal(at({}).status, 'yours to check');
 });
 
 const ACTION = 'uses: anthropics/claude-code-action@v1\n        with:\n          claude_args: "--max-turns 5"';
 cases('FLEET-01', [
-  ['nobody runs an agent, as far as is seen', {}, 'not checked'],
+  ['nobody runs an agent, as far as is seen', {}, 'yours to check'],
   ['a task of this machine with no limits', {}, 'fail', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array><key>WorkingDirectory</key><string>{PROJECT}</string>' }],
-  ['a task of this machine for another project', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array><key>WorkingDirectory</key><string>{PROJECT}-other</string>' }],
-  ['a task of this machine that names no folder', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array>' }],
+  ['a task of this machine for another project', {}, 'yours to check', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array><key>WorkingDirectory</key><string>{PROJECT}-other</string>' }],
+  ['a task of this machine that names no folder', {}, 'yours to check', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array>' }],
   ['a task whose script goes into this project', {}, 'fail', { 'Library/LaunchAgents/a.plist': '<array><string>{PROJECT}/../home/night.sh</string></array>', 'night.sh': 'cd {PROJECT}\nclaude -p work\n' }],
-  ['a task of this machine for something else', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/ls</string></array>' }],
+  ['a task of this machine for something else', {}, 'yours to check', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/ls</string></array>' }],
   ['a run with no limits', { 'night.sh': 'claude -p "work"\n' }, 'fail'],
   ['only turns are limited', { 'night.sh': 'claude -p "work" --max-turns 9\n' }, 'fail'],
-  ['both are limited', { 'night.sh': 'timeout 600 claude -p "work" \\\n  --max-turns 9\n' }, 'not checked'],
-  ['an interactive session', { 'dev.sh': 'claude --resume\n' }, 'not checked'],
-  ['the action with limits', flow(job('a', [ACTION], '    timeout-minutes: 10\n')), 'not checked'],
+  ['both are limited', { 'night.sh': 'timeout 600 claude -p "work" \\\n  --max-turns 9\n' }, 'yours to check'],
+  ['an interactive session', { 'dev.sh': 'claude --resume\n' }, 'yours to check'],
+  ['the action with limits', flow(job('a', [ACTION], '    timeout-minutes: 10\n')), 'yours to check'],
   ['the action without a time limit', flow(job('a', [ACTION])), 'fail'],
 ]);
 cases('FLEET-02', [

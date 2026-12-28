@@ -38,6 +38,12 @@ It is not a code-quality score. A linter config or a README badge does not raise
    cannot change anything. Files outside the project
    are read only with `--machine`.
 6. **"Not checked" is never shown as "fine".** So is anything that failed to run.
+7. **The scanner decides, not the owner's word** (owner's decision, 2026-12-28). Somebody asked whether a thing is
+   safe says yes. So a check is settled by what can be seen, also when that takes a harmless trial (`--try-write`).
+   A failure has to name a real threat: a small deviation holds no level. What no program on this machine can see
+   (which GitHub Apps write, a second way into the server, whether a backup was ever restored, agents that run
+   elsewhere) is "yours to check": listed apart with its step, never asked, never a pass and never a failure, and no
+   part of a level. The questions that are left are those not yet replaced.
 
 ## Results
 
@@ -104,36 +110,44 @@ no average and no total: one open road to production is enough for security 0. L
 
 ## Checks
 
-S: scanner. M: scanner with `--machine`. G: scanner with `--github`. Q: question to the owner.
+S: scanner. M: scanner with `--machine`. G: scanner with `--github`. Q: question to the owner. Y: yours to check,
+when nothing more can be seen: listed apart with its step, nobody is asked, and it is no part of a level.
 
 ### Security
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
-| SEC-01 | a project file holds a filled key | S | 1 |
+| SEC-01 | a file that git holds, held or would take holds a filled key | S | 1 |
 | SEC-02 | an env file in git, now or in history, holds a filled key | S | 1 |
 | SEC-03 | an SSH key has no passphrase, or is loaded in the ssh agent | M | 1 |
 | SEC-04 | a GitHub login on this machine can write to this repository; GitHub is asked for the role of each | M+G+Q | 1 |
 | SEC-05 | an allow rule covers a program that runs other programs, or the settings hold a secret | S+M | 1 |
 | SEC-06 | an SSH config forwards the local database's port | M | 1 |
-| SEC-07 | a GitHub App nobody needs can write to the repository | Q | 1 |
-| SEC-08 | the only way into the server is a single key | Q | 2 |
-| SEC-09 | a local key is, or was, also the production key | S | 1 |
+| SEC-07 | a GitHub App nobody needs can write to the repository | Y | 1 |
+| SEC-08 | the only way into the server is a single key | M+Y | 2 |
+| SEC-09 | a local key is, or was, also the production key | S+Y | 1 |
 | SEC-10 | an agent opens administrator pages in the owner's browser | M+Q | 2 |
 | SEC-11 | a hook that can deny lets the command through when it fails | S+M+Q | 1 |
-| SEC-12 | a sandbox may be left silently, or does not start and nobody is told | S+M+Q | 2 |
+| SEC-12 | no sandbox outside a container; or one that may be left silently, or does not start and nobody is told | S+M | 2 |
 | SEC-13 | keys lie outside the project: AWS, npm, git, shell history, session logs | M+Q | 1 |
 | SEC-14 | an MCP server's settings hold a literal key | S+M | 1 |
 | SEC-15 | an MCP server is installed without a fixed version, or every project server is trusted | S+M | 2 |
 | SEC-16 | a plugin or skill does something dangerous | S+M+Q | 2 |
-| SEC-17 | one session reads untrusted text and can reach keys or production | M+Q | 2 |
+| SEC-17 | a session, which can always read untrusted text, can reach keys or production | M | 2 |
 | SEC-18 | permission questions are switched off outside a container | S+M+Q | 1 |
 | SEC-19 | dependencies may run install scripts that nobody listed | S | 2 |
 
 Session logs of Claude Code (`--machine`) can prove a failure of SEC-12, SEC-17 and SEC-18: which sessions of this
 project read the web or mail, and which ran without permission questions. Only the last 5 sessions count, so that
 somebody who has mended a habit is not judged by last month. When none of these 5 ran without questions, SEC-18
-passes. For the other two silence is still a question: a page can be read in ways the log does not name. SEC-18 also reads the scheduled tasks of the machine (launchd, cron), and FLEET-01 does too: only a task that
+passes. SEC-12 and SEC-17 ask
+nobody (owner's decision, 2026-12-28): the question "where do agents run that read text from outside" was answered
+"nowhere" by people whose agents search the web daily, and an answer is no proof. A sandbox that is off is no
+failure by itself, so that a small thing does not hold a level (owner's decision, the same day): SEC-12 fails only
+when the last sessions are seen to read text from outside and the scan does not run in a container (Docker or
+Podman; a virtual machine cannot be told from a computer). With logs that show no such reading it does not apply,
+and without any logs it stays not checked. SEC-17 fails when a key lies within reach of a
+session (in the project, a saved sign-in, a shell profile, an SSH key without a passphrase) and passes when none does. SEC-18 also reads the scheduled tasks of the machine (launchd, cron), and FLEET-01 does too: only a task that
 names the folder of this project, written whole, from the home folder or through a link, or in a script that the task
 starts. A task for another folder belongs to another project and is not shown (owner's decision, 2026-12-28: a
 nightly task of one project stood in the report of another). For SEC-13 the day and the folder in which a key
@@ -155,6 +169,12 @@ SEC-09 compares names: a local key is of interest when the deploy takes a key of
 or when a list of production keys kept in the project (`.env.production.example`) has it. A deploy that takes from
 GitHub only what opens the server keeps its keys there: then nothing is known, and the check does not pass (changed
 2026-12-26 after the first run on a second project, where it passed wrongly).
+
+SEC-01 and where a key lies (owner's decision, 2026-12-28: "these are dev keys", and a small thing must not hold a
+level): a key in a file that git ignores and never held, on any branch, cannot leave through git, so it does not
+fail level 1. SEC-01 names it and passes; SEC-17 at level 2 weighs that a session can read it. Whether such a local
+key is the key of production (SEC-09) cannot be seen from here and is yours to check. `.dev.vars` of wrangler is an
+env file like `.env`, its history and its example are read the same way.
 
 SEC-01 also reads `define()` lines of PHP settings files such as `wp-config.php`, not their samples. A key inside a
 copied program (`wp-content/plugins`, `vendor`) still fails, and the report says that it may be its author's.
@@ -222,7 +242,7 @@ or a schedule, or with a checkout, it is judged as a deploy.
 | --- | --- | --- | --- |
 | DEL-01 | there is no deploy from CI | S+Q | 1 |
 | DEL-02 | a rollback is not one command, or was never tried | S+G+Q | 2 |
-| DEL-03 | no backup was ever restored, or the agent can delete the backups | Q | 2 |
+| DEL-03 | no backup was ever restored, or the agent can delete the backups | S+M+Y | 2 |
 
 DEL-02 fails when there is a deploy and nothing in the workflows, scripts and file names is a rollback, or when
 GitHub knows no successful run of it started by hand. A successful run is shown with its date and is still a question:
@@ -235,7 +255,7 @@ delete the copies. Only the test of bringing one back is left to the owner.
 
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
-| FLEET-01 | an unattended run has no limit of time and of turns or money, or reads the settings of a stranger's branch | S+M+Q | 1 |
+| FLEET-01 | an unattended run has no limit of time and of turns or money, or reads the settings of a stranger's branch | S+M+Y | 1 |
 | FLEET-02 | the agent has no instructions in the repository | S | 1 |
 | FLEET-03 | the guards live only in personal settings, which a cloud agent does not read | S+M | 2 |
 

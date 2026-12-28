@@ -22,7 +22,8 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     levels,
     improve: holding(results, levels),
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
-    open: results.filter((r) => !quiet(r)).map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
+    yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step }) => ({ id, direction, title, why, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
+    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
       id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, misfit: misfit || undefined, owner, reading,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
@@ -81,6 +82,15 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
     if (r.question?.step) lines.push(`    ${r.question.text ? 'If you do not know: ' : 'To do: '}${r.question.step}`);
     if (r.canTry.length > 0) lines.push(`    --try-keys, added to the scan, asks the providers of ${r.canTry.length} of these whether they still work`);
     if (r.question) for (const o of r.question.options) lines.push(`    --answer ${r.id}=${o.id}@${r.evidence}  ${o.text}`);
+  }
+  const own = by('yours to check');
+  if (own.length > 0) lines.push('', `YOURS TO CHECK: ${own.length}. No program on this machine can see these, so nobody is asked and they are no part of a level.`);
+  for (const r of own) {
+    lines.push('', `  ${r.id}  ${r.title}`, `    ${r.note ?? ''}`);
+    list(r.found);
+    list(r.detail);
+    lines.push(`    Why:  ${r.why}`);
+    if (r.step) lines.push(`    How:  ${r.step}`);
   }
   const passed = by('pass');
   lines.push('', `PASSED: ${passed.length}${passed.length > 0 ? `  ${passed.map((r) => r.id).join(', ')}` : ''}`);

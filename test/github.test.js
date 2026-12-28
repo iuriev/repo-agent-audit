@@ -92,7 +92,7 @@ test('SEC-04: --try-write learns what a token that names no rights may do, and o
 test('DEL-03 says where a tested restore is written down, and does not take it for proof', (t) => {
   const at = (text) => check('DEL-03', world(t, { project: { 'BACKUP.md': text } }));
   const told = at('# Copies\n\nWe restored the newest one\nand compared the rows.\n');
-  assert.deepEqual([told.status, told.detail], ['not checked', ['BACKUP.md:3  speaks of a restore that was tested: look there first']]);
+  assert.deepEqual([told.status, told.detail], ['yours to check', ['BACKUP.md:3  speaks of a restore that was tested: look there first']]);
   assert.deepEqual(at('Verified with `pg_restore --list`.\nTo restore, run this.\n').detail, []);
 });
 

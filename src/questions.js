@@ -11,16 +11,6 @@ export const QUESTIONS = {
     step: '1. A fine-grained token: open https://github.com/settings/personal-access-tokens and press the name of the token. Under Permissions, Contents must say "Read-only". 2. Any other token: open Settings, then Collaborators, of the repository. The account of the token must not be listed there.',
     options: [choice('reads', 'pass', 'No, it cannot write: it only reads, or its account has no part here'), choice('writes', 'fail', 'Yes, it can write')],
   },
-  'SEC-07': {
-    text: 'Can a GitHub App change the code of this repository?',
-    step: '1. Open https://github.com/settings/installations to see every app of your account. 2. Press Configure next to each app. 3. Under Permissions, "Read and write access to code" means that the app can change code, "Read access to code" that it cannot. 4. Under Repository access on the same page: does it reach this repository?',
-    options: [choice('closed', 'pass', 'No: there are none, or they only read'), choice('needed', 'pass', 'Yes, and I need it'), choice('open', 'fail', 'Yes, but I do not need it')],
-  },
-  'SEC-08': {
-    text: 'If this computer broke today, could you still get into the server?',
-    step: 'Get in once without any key of this computer: open the server on the website of your hosting and use its web console.',
-    options: [choice('done', 'pass', 'Yes, I have got in another way before'), choice('open', 'fail', 'No, or I have never tried'), choice('no-server', 'none', 'There is no server of our own')],
-  },
   'SEC-10': {
     text: 'Does an agent open pages in your own browser where you could change code, servers, access or payments?',
     options: [choice('no', 'pass', 'No'), choice('yes', 'fail', 'Yes')],
@@ -28,10 +18,6 @@ export const QUESTIONS = {
   'SEC-11': {
     text: 'Does one of these hooks have to stop dangerous commands?',
     options: [choice('no', 'pass', 'No, they do something else'), choice('yes', 'fail', 'Yes, at least one')],
-  },
-  'SEC-12': {
-    text: 'Where do agents run that read text from outside: websites, mail, issues?',
-    options: [choice('container', 'pass', 'Only in a container or a virtual machine'), choice('no-foreign', 'pass', 'No agent here reads such text'), choice('here', 'fail', 'Directly on this machine')],
   },
   'SEC-13': {
     step: 'Switch off each key in the list at the place named next to it. If it is not there any more, it is already dead.',
@@ -50,10 +36,6 @@ export const QUESTIONS = {
     },
     text: 'Agents could not settle this by reading. Does one of these plugins or skills do something that you would not allow?',
     options: [choice('harmless', 'pass', 'No, I know what they run'), choice('dangerous', 'fail', 'Yes, or nobody can tell')],
-  },
-  'SEC-17': {
-    text: 'Does one agent session both read websites, mail or comments and reach keys or production?',
-    options: [choice('apart', 'pass', 'No, these are different sessions'), choice('together', 'fail', 'Yes, it happens')],
   },
   'SEC-18': {
     text: 'Do you still start sessions without permission questions outside a container?',
@@ -99,14 +81,5 @@ export const QUESTIONS = {
   'DEL-02': {
     text: 'Can one command bring back the previous version, and has it been tried?',
     options: [choice('tried', 'pass', 'Yes, and it was tried with the present database'), choice('untried', 'fail', 'There is no such command, or it was never tried'), choice('nothing', 'none', 'Nothing is deployed')],
-  },
-  'DEL-03': {
-    text: 'Has anybody brought the data back from a copy, at least once?',
-    step: 'Bring the latest copy back once, into a new empty database and never over the real one, and count the rows of a table you know.',
-    options: [choice('done', 'pass', 'Yes, and the data was there'), choice('open', 'fail', 'No, or there are no copies'), choice('no-data', 'none', 'There is no data worth keeping')],
-  },
-  'FLEET-01': {
-    text: 'Does an agent work without you anywhere else: in the cloud, on a schedule, in a loop?',
-    options: [choice('none', 'pass', 'No'), choice('limited', 'pass', 'Yes, always with a limit of time and of turns or money'), choice('unlimited', 'fail', 'Yes, and one has no such limits')],
   },
 };
