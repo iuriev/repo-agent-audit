@@ -75,6 +75,11 @@ evidence of a setting.
 - An answer fills a gap. It never turns a `fail` into a `pass`. A failure cannot be marked as "left on purpose"
   (removed 2026-12-28 with the saved answers: a note that lives for one report changes nothing in it). The report
   shows every failure, and the owner knows which ones they keep.
+- The report begins with the result as one table: each direction with a colour mark for its level (red 0, yellow 1,
+  green 2) and one sentence on why it stands there. It ends with what to do to raise each level, direction by
+  direction, taken from the checks of the next level that failed or are open (owner's request after the first run
+  without saved answers, 2026-12-28: the levels were there, but did not read as a result). Still no average and no
+  total.
 - The report explains itself: each direction as the question it answers, each level in words, and how to read
   "proven" and "possible" (changed 2026-12-26: a first reader did not know what the names and numbers meant).
 
@@ -131,7 +136,11 @@ passes. For the other two silence is still a question: a page can be read in way
 names the folder of this project, written whole, from the home folder or through a link, or in a script that the task
 starts. A task for another folder belongs to another project and is not shown (owner's decision, 2026-12-28: a
 nightly task of one project stood in the report of another). For SEC-13 the day and the folder in which a key
-was seen are shown; the folder is not proof of whose key it is.
+was seen are shown; the folder is not proof of whose key it is. In a session log, which holds all that an agent read
+and printed, a name with a value behind it holds the level only when that value is in an env file of the project now
+or has the form that a provider gives its tokens; any other is named in a note and not counted (owner's decision,
+2026-12-28: the generated secret of a removed working tree and a constant named `KEY` held security at 0). What the
+owner typed into a shell or a prompt is still taken at its word.
 
 SEC-10 fails when an agent opened a known administrator page (GitHub settings, hosting, payments) in the owner's own
 Chrome in the last 5 sessions, and passes when none of 5 did. Any other page is no finding. Another version or commit

@@ -92,6 +92,22 @@ test('SEC-09 names the keys, or does not ask', (t) => {
 });
 
 const unknown = (where) => `No program of this project uses that name. Only if ${where} still runs with it, give it a new value there; more is not known`;
+test('SEC-13: in a session log a name with a value counts only when the value is in use now', (t) => {
+  const [used, gone] = [bait.plain('used'), bait.plain('gone')];
+  const at = (project, ...lines) => {
+    const dirs = world(t, { project });
+    logs(dirs, { 'a.jsonl': lines.map((text) => JSON.stringify({ text, timestamp: '2026-12-27T10:00:00Z' })) });
+    return check('SEC-13', dirs);
+  };
+  const faint = at({}, `AUTH_SECRET=${gone}`, "const KEY = 'agent-gate-session-v2';");
+  assert.deepEqual([faint.status, faint.found], ['pass', []]);
+  assert.match(faint.note, /^1 name\(s\) with a value were seen in the session logs: AUTH_SECRET\. No such value is in an env file/);
+  const live = at({ 'proxy/.env': `AUTH_SECRET=${used}\n` }, `AUTH_SECRET=${used}`, `OTHER_SECRET=${gone}`);
+  assert.deepEqual([live.status, live.found], ['not checked', ['the session logs of this project  AUTH_SECRET']]);
+  const token = at({}, `x ${bait.github('token')} y`);
+  assert.deepEqual([token.status, token.found.length], ['not checked', 1]);
+});
+
 test('SEC-13 says when and where a key was seen', (t) => {
   const dirs = world(t, { home: {
     '.zsh_history': `: 1790000000:0;API_TOKEN=${bait.plain('one')} node x\n`,

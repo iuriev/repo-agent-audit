@@ -131,7 +131,7 @@ function entropy(value) {
 const ASSIGNMENT = /\b([A-Z][A-Z0-9_]{2,60})\\?["']?\s*[=:]\s*\\?["']?([A-Za-z0-9_+/=.~-]{20,200})/g;
 
 // `DISMISSED_KEY = 'banner-dismissed-v2'` names a storage slot, not a secret.
-const looksLikeSlot = (name, value) => !/(?:API|PRIVATE|ACCESS|SECRET|SIGNING|ENCRYPTION|MASTER|AUTH)_KEY/.test(name) && /_KEY$/.test(name) && /^[a-z]+(?:[-_.][a-z0-9]{1,15})+$/i.test(value);
+const looksLikeSlot = (name, value) => !/(?:API|PRIVATE|ACCESS|SECRET|SIGNING|ENCRYPTION|MASTER|AUTH)_KEY/.test(name) && /(?:^|_)KEY$/.test(name) && /^[a-z]+(?:[-_.][a-z0-9]{1,15})+$/i.test(value);
 
 /** The name of an AWS key opens nothing alone. It counts when something that looks like its secret is near. */
 const nearAwsSecret = (text, index) => (text.slice(Math.max(0, index - 400), index + 400).match(/(?<![A-Za-z0-9/+=])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])/g) ?? []).some((word) => /[A-Z]/.test(word) && /[a-z]/.test(word) && /\d/.test(word));
@@ -144,21 +144,42 @@ export function valuesToTry(text, kinds) {
   });
 }
 
-/** Free text such as a shell history or a session log, where most look-alikes are code. Returns names only. */
-export function findKeysInFreeText(text, limit = text.length) {
-  const names = [];
+/**
+ * Tells whether a value is one of the filled values of the given env files. The values stay inside this module:
+ * what comes back can only be asked "is it one of them?".
+ */
+export function knownValues(texts) {
+  const values = new Set();
+  for (const text of texts) {
+    for (const line of text.split(/\r?\n/)) {
+      const value = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*=\s*(.*)$/.exec(line)?.[1].replace(/\s+#.*$/, '').trim().replace(/^(["'`])(.*)\1$/, '$2');
+      if (value && classifyValue(value) === 'filled') values.add(value.slice(0, 200));
+    }
+  }
+  return (value) => values.has(value);
+}
+
+/**
+ * Free text such as a shell history or a session log, where most look-alikes are code. Names only.
+ * `sure` is true for a token whose form a provider gave it, and for a value that `known` says is in use now. A name
+ * with some value behind it is only a look-alike: a session log is full of test values and of constants in code.
+ */
+export function keysInFreeText(text, limit = text.length, known = () => false) {
+  const found = [];
   for (const match of text.matchAll(ANY_TOKEN)) {
     if (match.index >= limit || PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8) continue;
     const name = TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0];
-    if (name !== 'an AWS access key' || nearAwsSecret(text, match.index)) names.push(name);
+    if (name !== 'an AWS access key' || nearAwsSecret(text, match.index)) found.push({ name, sure: true });
   }
   for (const match of text.matchAll(ASSIGNMENT)) {
     const [, name, value] = match;
     if (match.index >= limit || !isSecretName(name) || classifyValue(value) !== 'filled' || looksLikeSlot(name, value)) continue;
-    if (/\d/.test(value) && /[A-Za-z]/.test(value) && entropy(value) >= 3.5) names.push(safeKeyName(name));
+    if (/\d/.test(value) && /[A-Za-z]/.test(value) && entropy(value) >= 3.5) found.push({ name: safeKeyName(name), sure: known(value) });
   }
-  return names;
+  return found;
 }
+
+export const findKeysInFreeText = (text, limit) => keysInFreeText(text, limit).map((key) => key.name);
 
 const CODE = /^[A-Za-z_$][\w$]*(?:\??\.[\w$]+)+[;,)\]]*$|[([{]/;
 

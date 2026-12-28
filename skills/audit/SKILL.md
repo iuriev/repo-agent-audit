@@ -73,12 +73,15 @@ only what they can answer at once or after a look at one page.
    scan again with the whole list: this scan gives the report.
    - If an entry has `misfit`, that answer was not used: the finding changed during the run. Ask that one again.
 6. **Show the report.** Short, in this order:
-   - **the levels**, for somebody who sees this tool for the first time. Begin with `legend.howToRead` in one or two
-     sentences. Then one row for each direction, and never its bare name: the question it answers
-     (`legend.directions`, `asks`), the proven level as "N of 2" with what that level means (`levels[N]`), and what the
-     next level needs (`levels[N + 1]`). Mention "possible" only where it differs from "proven", as "could be N once the
-     open questions are settled". Say in one sentence, not in a column, how many checks rest on the owner's word. Then
-     one sentence on what holds back the lowest;
+   - **the result**, first, as one table with a row for each of the five directions and these three columns:
+     the direction in a few plain words, never its bare name and not the long question; the level with its colour mark,
+     written `🔴 0 of 2`, `🟡 1 of 2` or `🟢 2 of 2` and nothing else in that cell; and **why**: one short sentence that
+     names what holds the direction at this level, from `improve` of that direction, in plain words and with the names
+     the scanner gave. Count real failures and open questions apart: "two real failures: the branch master is not
+     protected, and the workflows can be changed without anybody's approval", or "no failure; one thing could not be
+     checked: …". For 2 of 2 say in a few words what was proven. Under the table one sentence from `legend.howToRead`:
+     higher is safer, and one failure holds a whole direction, there is no average and no total. Then one sentence, not
+     a column, on how many checks rest on the owner's word and how many were read in the code;
    - **What is dangerous**: the failures, worst first. For each in plain words: what was found and where, what could
      happen, what to do. Join failures that one step mends; SEC-01 and SEC-09 are always one item. For each key in an env
      file say what it is for and what to do with it, from `detail`. Say what the scanner saw, what agents read in the code
@@ -92,6 +95,11 @@ only what they can answer at once or after a look at one page.
      another value, and replacing it can sign every user out. Call something proven only when `found` says it. If a step can hurt users or stop something, say so first.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not have.
    Offer to pull and scan again, and do not pull by yourself.
+   - **How to raise each level**, last: a heading for each direction with its mark and level. Below 2 of 2: a
+     numbered list of what to do to reach the next level, one step for each entry of `improve` of that direction (`todo`;
+     "mend" for a failure, "find out" for what is open), in plain words, with the place and the page when the scanner
+     gave them. Join entries that one step mends. At 2 of 2: one line, that nothing is left to do here. Add no step
+     that `improve` does not have.
    End with one sentence: nothing of this run is kept, the next one asks and reads again and judges the project anew.
 
 ## When the owner comes back later

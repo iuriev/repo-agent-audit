@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { parseJson, readBigFile, readOwn } from './files.js';
 import { SKIPS_QUESTIONS } from './claude.js';
-import { classifyValue, findFilledKeys, findKeysInFreeText, findTokens, safeLabel } from './secrets.js';
+import { classifyValue, findFilledKeys, findTokens, keysInFreeText, knownValues, safeLabel } from './secrets.js';
 import { inContainer, Sessions } from './sessions.js';
 
 const DATABASE_PORTS = { 5432: 'PostgreSQL', 3306: 'MySQL', 27017: 'MongoDB', 6379: 'Redis', 1433: 'SQL Server' };
@@ -149,11 +149,35 @@ export function historyFiles(home, root) {
   return files;
 }
 
+/** The env files of the project and of its direct folders, as they are now. Samples hold no values. */
+function envFilesNow(root) {
+  const texts = [];
+  const isEnv = (name) => /^\.env(?:\..+)?$/.test(name) && !/\.(?:example|sample|template|dist)$/.test(name);
+  const look = (dir, deeper) => {
+    let names = [];
+    try {
+      names = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of names.slice(0, 2_000)) {
+      if (entry.isFile() && isEnv(entry.name)) texts.push(readOwn(join(dir, entry.name)) ?? '');
+      else if (deeper && entry.isDirectory() && !/^(?:node_modules|\.git)$/.test(entry.name)) look(join(dir, entry.name), false);
+    }
+  };
+  look(root, true);
+  return texts;
+}
+
 function traces(home, root) {
   const seen = new Map();
-  const saw = (file, name, { day, folder }) => {
+  const known = knownValues(envFilesNow(root));
+  // What the owner typed into a shell or a prompt is taken at its word. A session log holds all that an agent read and
+  // printed, code and test values included: there a name with a value counts only when the value is in use now.
+  const saw = (file, { name, sure }, { day, folder }) => {
     const key = JSON.stringify([file, name, folder]);
-    if (!seen.has(key) || seen.get(key).day < day) seen.set(key, { file, name, folder, day });
+    const before = seen.get(key);
+    seen.set(key, { file, name, folder, day: before && before.day > day ? before.day : day, sure: sure || file !== LOGS || Boolean(before?.sure) });
   };
   const sessions = new Sessions();
   let unread = 0;
@@ -169,15 +193,16 @@ function traces(home, root) {
     try {
       readBigFile(path, (text, limit) => {
         if (label === LOGS) sessions.read(relative(logFolder(home, root), path), text, time);
-        const names = new Set(findKeysInFreeText(text, limit));
-        if (names.size === 0) return;
+        const whole = new Map();
+        for (const key of keysInFreeText(text, limit, known)) whole.set(key.name, { name: key.name, sure: key.sure || Boolean(whole.get(key.name)?.sure) });
+        if (whole.size === 0) return;
         for (const line of text.split('\n')) {
-          for (const name of findKeysInFreeText(line)) {
-            saw(label, name, originOf(line));
-            names.delete(name);
+          for (const key of keysInFreeText(line, line.length, known)) {
+            saw(label, key, originOf(line));
+            whole.delete(key.name);
           }
         }
-        for (const name of names) saw(label, name, { day: '', folder: null });
+        for (const key of whole.values()) saw(label, key, { day: '', folder: null });
       });
     } catch {
       unread += 1;

@@ -115,3 +115,15 @@ test('every check that asks has a question', () => {
   }
   assert.deepEqual([...asked].sort(), Object.keys(QUESTIONS).sort());
 });
+
+test('the report marks each level by colour and ends with what raises it', (t) => {
+  const result = audit({ ...world(t, { project: { 'vercel.json': '{}' } }), machine: true });
+  const text = toText(result);
+  assert.match(text, /🔴 security {3}proven 0/);
+  assert.match(text, /TO RAISE EACH LEVEL\n\n {2}🔴 security: 0 of 2, to reach 1:\n {6}SEC-\d\d {2}(?:mend|settle): /);
+  const { improve, levels } = JSON.parse(toBrief(result));
+  for (const [direction, held] of Object.entries(improve)) {
+    assert.equal(held.length === 0, levels[direction].proven === 2, direction);
+    for (const one of held) assert.equal(result.results.find((r) => r.id === one.id).level, levels[direction].proven + 1);
+  }
+});

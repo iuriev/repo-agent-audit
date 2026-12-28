@@ -1,6 +1,17 @@
 import { DIRECTIONS } from './audit.js';
 import { HOW_TO_READ, LEGEND, MAX_LEVEL } from './levels.js';
 
+const MARK = ['🔴', '🟡', '🟢'];
+
+/** What holds a direction at its level: the checks of the next level that failed or are open, each with its step. */
+function holding(results, levels) {
+  return Object.fromEntries(DIRECTIONS.map((direction) => {
+    const { proven } = levels[direction];
+    const held = results.filter((r) => r.direction === direction && r.level === proven + 1 && ['fail', 'not checked'].includes(r.status));
+    return [direction, held.map((r) => ({ id: r.id, status: r.status, title: r.title, todo: r.status === 'fail' ? r.next : r.question?.step ?? r.note ?? r.next }))];
+  }));
+}
+
 /** For Claude: everything it has to say or ask, short enough to arrive whole in one answer of its shell. */
 export function toBrief({ levels, results, looked, behind, tried }, shown = 12) {
   const cut = (found) => (found.length > shown ? [...found.slice(0, shown), `and ${found.length - shown} more`] : found);
@@ -9,9 +20,10 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     looked,
     behind: behind || undefined,
     levels,
+    improve: holding(results, levels),
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
-    open: results.filter((r) => !quiet(r)).map(({ id, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
-      id, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, misfit: misfit || undefined, owner, reading,
+    open: results.filter((r) => !quiet(r)).map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
+      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, misfit: misfit || undefined, owner, reading,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
     canTry: results.flatMap((r) => r.canTry),
@@ -26,8 +38,8 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
   const lines = ['What an AI agent could break here', ''];
   for (const direction of DIRECTIONS) {
     const { proven, possible, saidByOwner, readInCode } = levels[direction];
-    lines.push(`  ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}`);
-    lines.push(`             ${LEGEND[direction].asks} Now: ${LEGEND[direction].levels[proven]}.${proven < MAX_LEVEL ? ` Level ${proven + 1}: ${LEGEND[direction].levels[proven + 1]}.` : ''}`);
+    lines.push(`  ${MARK[proven]} ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}`);
+    lines.push(`                ${LEGEND[direction].asks} Now: ${LEGEND[direction].levels[proven]}.${proven < MAX_LEVEL ? ` Level ${proven + 1}: ${LEGEND[direction].levels[proven + 1]}.` : ''}`);
   }
   lines.push('', `  ${HOW_TO_READ}`);
   const list = (items) => {
@@ -82,6 +94,13 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
   }
   const none = by('not applicable');
   if (none.length > 0) lines.push(`NOT APPLICABLE: ${none.map((r) => `${r.id} (${r.reading ? readBy(r) : r.owner ? 'said by the owner' : r.note})`).join(', ')}`);
+  const improve = holding(results, levels);
+  lines.push('', 'TO RAISE EACH LEVEL');
+  for (const direction of DIRECTIONS) {
+    const { proven } = levels[direction];
+    lines.push('', `  ${MARK[proven]} ${direction}: ${proven} of ${MAX_LEVEL}${proven === MAX_LEVEL ? '. Nothing to do: this is the highest level that is assessed.' : `, to reach ${proven + 1}:`}`);
+    for (const held of improve[direction]) lines.push(`      ${held.id}  ${held.status === 'fail' ? 'mend' : 'settle'}: ${held.todo}`);
+  }
   if (tried) lines.push('', `Keys tried: ${tried.length}. To scan again without asking their services once more: ${tried.map((text) => `--tried ${text}`).join(' ')}`);
   lines.push('', `Looked at: the project${looked.machine ? ', your own files' : ''}${looked.github ? ', GitHub access' : ''}. Nothing was changed.`);
   return `${lines.join('\n')}\n`;
