@@ -177,7 +177,7 @@ function traces(home, root) {
   const saw = (file, { name, sure }, { day, folder }) => {
     const key = JSON.stringify([file, name, folder]);
     const before = seen.get(key);
-    seen.set(key, { file, name, folder, day: before && before.day > day ? before.day : day, sure: sure || file !== LOGS || Boolean(before?.sure) });
+    seen.set(key, { file, name, folder, day: before && before.day > day ? before.day : day, sure: sure || file !== LOGS || Boolean(before?.sure), fromLog: file === LOGS });
   };
   const sessions = new Sessions();
   let unread = 0;

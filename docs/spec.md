@@ -136,11 +136,13 @@ passes. For the other two silence is still a question: a page can be read in way
 names the folder of this project, written whole, from the home folder or through a link, or in a script that the task
 starts. A task for another folder belongs to another project and is not shown (owner's decision, 2026-12-28: a
 nightly task of one project stood in the report of another). For SEC-13 the day and the folder in which a key
-was seen are shown; the folder is not proof of whose key it is. In a session log, which holds all that an agent read
-and printed, a name with a value behind it holds the level only when that value is in an env file of the project now
-or has the form that a provider gives its tokens; any other is named in a note and not counted (owner's decision,
-2026-12-28: the generated secret of a removed working tree and a constant named `KEY` held security at 0). What the
-owner typed into a shell or a prompt is still taken at its word.
+was seen are shown; the folder is not proof of whose key it is. What a session log holds never holds a level (owner's
+decision, 2026-12-28): such a log keeps all that an agent read and printed, and on that day it held security at 0
+three times for nothing: the generated secret of a removed working tree, a constant named `KEY`, and four letters
+inside a pasted picture. It is named in a note as worth a look: tokens of a provider's form and values that are in
+an env file of the project now are said to be seen, any other name only named. A token inside a long run of letters
+(a picture or an archive written as text) is no token anywhere. What the owner typed into a shell or a prompt is
+still taken at its word.
 
 SEC-10 fails when an agent opened a known administrator page (GitHub settings, hosting, payments) in the owner's own
 Chrome in the last 5 sessions, and passes when none of 5 did. Any other page is no finding. Another version or commit

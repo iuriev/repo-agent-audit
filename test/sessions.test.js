@@ -92,7 +92,7 @@ test('SEC-09 names the keys, or does not ask', (t) => {
 });
 
 const unknown = (where) => `No program of this project uses that name. Only if ${where} still runs with it, give it a new value there; more is not known`;
-test('SEC-13: in a session log a name with a value counts only when the value is in use now', (t) => {
+test('SEC-13: what a session log holds is named and never holds a level', (t) => {
   const [used, gone] = [bait.plain('used'), bait.plain('gone')];
   const at = (project, ...lines) => {
     const dirs = world(t, { project });
@@ -101,11 +101,15 @@ test('SEC-13: in a session log a name with a value counts only when the value is
   };
   const faint = at({}, `AUTH_SECRET=${gone}`, "const KEY = 'agent-gate-session-v2';");
   assert.deepEqual([faint.status, faint.found], ['pass', []]);
-  assert.match(faint.note, /^1 name\(s\) with a value were seen in the session logs: AUTH_SECRET\. No such value is in an env file/);
+  assert.match(faint.note, /^Worth a look, and holding no level: the session logs of this project name AUTH_SECRET with a value that is in no env file/);
   const live = at({ 'proxy/.env': `AUTH_SECRET=${used}\n` }, `AUTH_SECRET=${used}`, `OTHER_SECRET=${gone}`);
-  assert.deepEqual([live.status, live.found], ['not checked', ['the session logs of this project  AUTH_SECRET']]);
+  assert.deepEqual([live.status, live.found], ['pass', []]);
+  assert.match(live.note, /show AUTH_SECRET, and name OTHER_SECRET with a value/);
   const token = at({}, `x ${bait.github('token')} y`);
-  assert.deepEqual([token.status, token.found.length], ['not checked', 1]);
+  assert.deepEqual([token.status, token.canTry], ['pass', []]);
+  assert.match(token.note, /show a GitHub token\. A log keeps/);
+  const picture = `${'iVBORw0KGgoAAAANSUhEUgAA'.repeat(40)}${['AI', 'za', bait.plain('p').slice(0, 35)].join('')}${'Qk1GAAAAAAAAADYAAAAoAAAA'.repeat(40)}`;
+  assert.equal(at({}, JSON.stringify({ type: 'image', source: { type: 'base64', data: picture } })).status, 'pass', 'a picture written as text holds no key');
 });
 
 test('SEC-13 says when and where a key was seen', (t) => {

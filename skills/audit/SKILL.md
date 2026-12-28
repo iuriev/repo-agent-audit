@@ -75,7 +75,8 @@ only what they can answer at once or after a look at one page.
 6. **Show the report.** Short, in this order:
    - **the result**, first, as one table with a row for each of the five directions and these three columns:
      the direction in a few plain words, never its bare name and not the long question; the level with its colour mark,
-     written `🔴 0 of 2`, `🟡 1 of 2` or `🟢 2 of 2` and nothing else in that cell; and **why**: one short sentence that
+     written `🔴 0/2`, `🟡 1/2` or `🟢 2/2`, exactly so and nothing else in that cell: no words, so that it never
+     breaks into two lines; and **why**: one short sentence that
      names what holds the direction at this level, from `improve` of that direction, in plain words and with the names
      the scanner gave. Count real failures and open questions apart: "two real failures: the branch master is not
      protected, and the workflows can be changed without anybody's approval", or "no failure; one thing could not be
@@ -95,7 +96,7 @@ only what they can answer at once or after a look at one page.
      another value, and replacing it can sign every user out. Call something proven only when `found` says it. If a step can hurt users or stop something, say so first.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not have.
    Offer to pull and scan again, and do not pull by yourself.
-   - **How to raise each level**, last: a heading for each direction with its mark and level. Below 2 of 2: a
+   - **How to raise each level**, last: a heading for each direction with its mark and level, written the same way (`🟡 1/2`). Below 2 of 2: a
      numbered list of what to do to reach the next level, one step for each entry of `improve` of that direction (`todo`;
      "mend" for a failure, "find out" for what is open), in plain words, with the place and the page when the scanner
      gave them. Join entries that one step mends. At 2 of 2: one line, that nothing is left to do here. Add no step

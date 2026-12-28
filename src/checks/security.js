@@ -342,23 +342,27 @@ export const security = [
         // The keys matter more than who uses them.
       }
       const seen = machine.traces.seen.map((key) => ({ ...key, state: facts.tried.get(triedCode(key)) }));
-      const live = seen.filter((key) => key.state === 'works');
-      const open = seen.filter((key) => key.state !== 'works' && key.state !== 'dead');
-      // In a session log a name with some value behind it, whose value is in no env file of the project now, is a
-      // look-alike: it is named and holds no level (owner's decision, 2026-12-28). Such a log is full of test values.
-      const left = open.filter((key) => key.sure || key.state !== undefined);
-      const faint = [...new Set(open.filter((key) => !left.includes(key)).map((key) => key.name))].sort();
-      const alike = faint.length > 0 ? `${faint.length} name(s) with a value were seen in the session logs: ${faint.slice(0, 6).join(', ')}${faint.length > 6 ? ' and more' : ''}. No such value is in an env file of this project now and none has the form of a known provider, so they are not counted` : null;
+      // What a session log holds never holds a level (owner's decision, 2026-12-28): such a log keeps all that an agent
+      // read and printed, pictures included, and twice in one day it held security at 0 for nothing. It is named.
+      const inLogs = seen.filter((key) => key.fromLog);
+      const typed = seen.filter((key) => !key.fromLog);
+      const live = typed.filter((key) => key.state === 'works');
+      const left = typed.filter((key) => key.state !== 'works' && key.state !== 'dead');
+      const looks = [...new Set(inLogs.filter((key) => key.sure).map((key) => key.name))].sort();
+      const faint = [...new Set(inLogs.filter((key) => !key.sure).map((key) => key.name))].sort().filter((name) => !looks.includes(name));
+      const few = (list) => `${list.slice(0, 6).join(', ')}${list.length > 6 ? ' and more' : ''}`;
+      const alike = inLogs.length > 0 ? `Worth a look, and holding no level: the session logs of this project ${[looks.length > 0 && `show ${few(looks)}`, faint.length > 0 && `name ${few(faint)} with a value that is in no env file of the project now`].filter(Boolean).join(', and ')}. A log keeps all that an agent read and printed` : null;
       const names = (keys) => [...new Set(keys.map((key) => `${key.file}  ${key.name}`))].sort();
       const detail = [
         ...seenKeys(left, whereToSwitchOff(uses)),
-        ...seenKeys(seen.filter((key) => key.state === 'dead'), () => 'Tried: it no longer works'),
+        ...seenKeys(typed.filter((key) => key.state === 'dead'), () => 'Tried: it no longer works'),
+        ...(alike ? [alike] : []),
       ];
       const canTry = left.filter((key) => key.state === undefined && TRYABLE.includes(key.name)).map(seenKey).sort();
       const found = [...machine.credentialFiles.map((file) => `${file}  saved sign-in`), ...machine.profileKeys.map((key) => `${at(key)}  ${key.name}`), ...names(live).map((text) => `${text}: tried, it still works`)];
       if (found.length > 0) return { ...withDetail(fail(found, left.length > 0 ? 'There are more keys in histories and logs. They may already be switched off.' : alike), detail), canTry };
       if (left.length > 0) return { ...withDetail(question('These look like keys. Whether they still work is not known.', names(left)), detail), canTry };
-      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : pass(alike ?? (seen.length > 0 ? 'the keys in histories were tried, and none works' : null));
+      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : pass(alike ?? (typed.length > 0 ? 'the keys in histories were tried, and none works' : null));
     },
   },
   {

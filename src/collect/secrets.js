@@ -19,6 +19,13 @@ const TOKENS = [
   ['a personal PostHog key', String.raw`\bphx_[A-Za-z0-9]{30,}`],
 ];
 
+/**
+ * A picture or an archive written as text is a long run of letters, and somewhere in it stands "AIza" or "ghp_" by
+ * chance. A key never has such a run on both of its sides.
+ */
+const BLOB = 48;
+const insideBlob = (text, index, length) => /^[A-Za-z0-9+/=]*$/.test(text.slice(Math.max(0, index - BLOB), index)) && index >= BLOB && /^[A-Za-z0-9+/=]{48}/.test(text.slice(index + length, index + length + BLOB));
+
 const ANY_TOKEN = new RegExp(TOKENS.map(([, source], i) => `(?<k${i}>${source})`).join('|'), 'g');
 const PLACEHOLDER =
   /(?:^|[^a-z0-9])(?:your|change.?me|example|placeholder|dummy|sample|replace|insert|todo|fake|redacted|test|testing|dev|development|local|localhost)|x{4,}|\*{3,}|\.{3}|example$/i;
@@ -75,7 +82,7 @@ export function findTokens(text) {
   const found = [];
   const lineAt = lineCounter(text);
   for (const match of text.matchAll(ANY_TOKEN)) {
-    if (PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8) continue;
+    if (PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8 || insideBlob(text, match.index, match[0].length)) continue;
     const index = TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined);
     found.push({ line: lineAt(match.index), name: TOKENS[index][0] });
   }
@@ -140,7 +147,7 @@ const nearAwsSecret = (text, index) => (text.slice(Math.max(0, index - 400), ind
 export function valuesToTry(text, kinds) {
   return [...text.matchAll(ANY_TOKEN)].flatMap((match) => {
     const name = TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0];
-    return kinds.includes(name) && !PLACEHOLDER.test(match[0]) && new Set(match[0]).size >= 8 ? [{ name, value: match[0] }] : [];
+    return kinds.includes(name) && !PLACEHOLDER.test(match[0]) && new Set(match[0]).size >= 8 && !insideBlob(text, match.index, match[0].length) ? [{ name, value: match[0] }] : [];
   });
 }
 
@@ -167,7 +174,7 @@ export function knownValues(texts) {
 export function keysInFreeText(text, limit = text.length, known = () => false) {
   const found = [];
   for (const match of text.matchAll(ANY_TOKEN)) {
-    if (match.index >= limit || PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8) continue;
+    if (match.index >= limit || PLACEHOLDER.test(match[0]) || new Set(match[0]).size < 8 || insideBlob(text, match.index, match[0].length)) continue;
     const name = TOKENS[TOKENS.findIndex((_, i) => match.groups[`k${i}`] !== undefined)][0];
     if (name !== 'an AWS access key' || nearAwsSecret(text, match.index)) found.push({ name, sure: true });
   }
