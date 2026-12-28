@@ -1,9 +1,11 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { parseReadings, parseRecord, parseTried, triedCode } from './answers.js';
 import { DIRECTIONS, audit } from './audit.js';
 import { pluginFolders } from './collect/claude.js';
+import { parseCloudTasks } from './collect/cloud.js';
 import { Project } from './collect/files.js';
 import { Reader } from './collect/reader.js';
 import { TRYABLE, tryKeys } from './try.js';
@@ -18,6 +20,9 @@ Shows what an AI coding agent could break in a project. Changes nothing in it, p
   --try-write          with --github: learn whether a token that names no rights may write here. GitHub is asked
                        to make a commit out of nothing, with each such token. Nothing can come of it: a token
                        that only reads is refused at once, one that may write is told that the commit is empty
+  --cloud-tasks FILE   with --machine: the list of scheduled tasks of your Claude account, as the tool RemoteTrigger
+                       of Claude Code gives it with the action "list"; - reads it from the standard input.
+                       Only a task that can work in this project is named, and its prompt is never shown
   --json               print the result for a program
   --brief              the same in short, for an agent: what is open, with the questions
   --min security=1     exit with 1 when the proven level is lower
@@ -41,7 +46,7 @@ async function main() {
   try {
     options = parseArgs({
       allowPositionals: true,
-      options: { machine: { type: 'boolean' }, github: { type: 'boolean' }, 'try-keys': { type: 'boolean' }, 'try-write': { type: 'boolean' }, json: { type: 'boolean' }, brief: { type: 'boolean' }, min: { type: 'string', multiple: true }, answer: { type: 'string', multiple: true }, tried: { type: 'string', multiple: true }, reading: { type: 'string', multiple: true }, trait: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
+      options: { machine: { type: 'boolean' }, github: { type: 'boolean' }, 'try-keys': { type: 'boolean' }, 'try-write': { type: 'boolean' }, 'cloud-tasks': { type: 'string' }, json: { type: 'boolean' }, brief: { type: 'boolean' }, min: { type: 'string', multiple: true }, answer: { type: 'string', multiple: true }, tried: { type: 'string', multiple: true }, reading: { type: 'string', multiple: true }, trait: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
     });
   } catch {
     process.stderr.write(`Unknown option.\n\n${HELP}`);
@@ -53,7 +58,7 @@ async function main() {
     return 0;
   }
   const minimums = (values.min ?? []).map((text) => /^([a-z]+)=([012])$/.exec(text));
-  if (positionals.length > 1 || ((values.github || values['try-keys']) && !values.machine) || (values['try-write'] && !values.github) || minimums.some((m) => !m || !DIRECTIONS.includes(m[1]))) {
+  if (positionals.length > 1 || ((values.github || values['try-keys']) && !values.machine) || (values['try-write'] && !values.github) || (values['cloud-tasks'] && !values.machine) || minimums.some((m) => !m || !DIRECTIONS.includes(m[1]))) {
     process.stderr.write(HELP);
     return 2;
   }
@@ -85,9 +90,21 @@ async function main() {
       return 2;
     }
   }
+  let cloudTasks = null;
+  if (values['cloud-tasks']) {
+    try {
+      cloudTasks = parseCloudTasks(readFileSync(values['cloud-tasks'] === '-' ? 0 : values['cloud-tasks'], 'utf8'));
+    } catch {
+      // Told below.
+    }
+    if (!cloudTasks) {
+      process.stderr.write('This is not the list of scheduled tasks that RemoteTrigger gives.\n');
+      return 2;
+    }
+  }
   let result;
   try {
-    result = audit({ root, answers, readings, tried, home: homedir(), machine: values.machine, github: values.github, tryWrite: values['try-write'] });
+    result = audit({ root, cloudTasks, answers, readings, tried, home: homedir(), machine: values.machine, github: values.github, tryWrite: values['try-write'] });
   } catch {
     process.stderr.write('Cannot open this folder.\n');
     return 2;

@@ -38,8 +38,8 @@ const readBy = ({ reading }) => `Two agents read it in the code (${reading.place
 export function toText({ levels, results, looked, behind, tried }, shown = 12) {
   const lines = ['What an AI agent could break here', ''];
   for (const direction of DIRECTIONS) {
-    const { proven, possible, saidByOwner, readInCode } = levels[direction];
-    lines.push(`  ${MARK[proven]} ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}`);
+    const { proven, possible, saidByOwner, readInCode, yoursToCheck } = levels[direction];
+    lines.push(`  ${MARK[proven]} ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}${yoursToCheck > 0 ? `   ${yoursToCheck} yours to check, not counted` : ''}`);
     lines.push(`                ${LEGEND[direction].asks} Now: ${LEGEND[direction].levels[proven]}.${proven < MAX_LEVEL ? ` Level ${proven + 1}: ${LEGEND[direction].levels[proven + 1]}.` : ''}`);
   }
   lines.push('', `  ${HOW_TO_READ}`);

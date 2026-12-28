@@ -40,6 +40,7 @@ node repo-agent-audit/src/cli.js path/to/project --machine --github
 | `--machine` | your own files outside it: SSH keys, saved sign-ins, shell history, Claude Code settings and session logs. Also compares the env files of the project's other git working trees |
 | `--github` | with `--machine`: asks the `gh` program what its access allows and how the branch that deploys is protected. Uses the network |
 | `--try-write` | with `--github`: learns whether a token that names no rights (a fine-grained one) may write to this repository. Each such token of `gh` and of the environment asks GitHub to make a commit out of nothing. Nothing can come of it: a token that only reads is refused at once, one that may write is told that the commit is empty. A token goes only to GitHub |
+| `--cloud-tasks FILE` | with `--machine`: the list of scheduled tasks of your Claude account, as the tool `RemoteTrigger` of Claude Code gives it. The plugin fetches it itself; only a task that can work in this project is named |
 | `--try-keys` | with `--machine`, before the scan: asks the service that issued each key found in your histories whether it still works. A key goes only to its own service. `--help` lists the kinds of keys it can ask about |
 | `--json` | the result for a program |
 | `--brief` | the same in short, for an agent |

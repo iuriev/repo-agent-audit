@@ -34,7 +34,15 @@ only what they can answer at once or after a look at one page.
      session logs, Claude Code settings) and GitHub. Options: `--machine --github --try-write`;
    - "Only the project": no options.
    Say that values of keys are never shown, only their names and places, and that GitHub is asked once with each
-   saved token whether it may write: the request holds nothing, so nothing can change in the repository.
+   saved token whether it may write: the request holds nothing, so nothing can change in the repository. Say too
+   that the list of scheduled tasks of their Claude account is read, to see whether one works in this project:
+   only such a task is named, and no prompt is shown.
+   **The scheduled tasks**, only after "Everything": load the tool with ToolSearch, query `select:RemoteTrigger`,
+   and call it once with the action `list`. Use no other action of it, and do not read, repeat or judge what it
+   returns: the scanner does that. When the result was saved to a file, add `--cloud-tasks` with the path of that
+   file to the options. When it came as text, add `--cloud-tasks -` and give that text, whole and unchanged, to the
+   scanner on its standard input in every scan. When the tool is not there, or fails, go on without: the report
+   then leaves this to the owner.
 2. **Scan** with the chosen options and `--brief`. Use the same options in every later scan of this run.
    The scanner remembers nothing between two scans. Keep a list of what this run has learned, and add all of it to
    every later scan, after the options: each `--tried`, `--reading`, `--trait` and `--answer`. A scan without them
@@ -103,6 +111,8 @@ only what they can answer at once or after a look at one page.
    - **What could not be checked**: for each one line with the step that settles it, from `question.step`, otherwise from
      `note` and `next`. Never write that it is fine, and never tell the owner to
      find out where a key comes from: say where and when it was seen, what `detail` advises, and that no more is known;
+     When `yoursToCheck` of a direction is not zero, say so in its "why": the level counts only what could be
+     seen, and so many things are left for the owner to check. Never call such a level fully proven;
    - **What only you can check**, when `yours` is not empty: say once that no program on this machine can see
      these, so they count for no level, neither for nor against. Then for each: what it is about and why in one
      sentence, and its `step` as a numbered list, each address in full with `https://` and nothing touching it;

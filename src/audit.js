@@ -3,6 +3,7 @@ import { isolation } from './checks/isolation.js';
 import { rest } from './checks/pipeline.js';
 import { security } from './checks/security.js';
 import { collectClaude, pluginFolders } from './collect/claude.js';
+import { cloudTasksHere } from './collect/cloud.js';
 import { collectMentions } from './collect/mentions.js';
 import { Project } from './collect/files.js';
 import { collectGit, commitsBehind, isEnvFile, localOnly } from './collect/git.js';
@@ -11,7 +12,7 @@ import { collectIsolation } from './collect/isolation.js';
 import { collectMachine } from './collect/machine.js';
 import { collectPipeline } from './collect/pipeline.js';
 import { collectProject } from './collect/project.js';
-import { accessOf, collectProtection, lastRuns, repositoryHere, seesRepository, tokenOf, tokenWrites } from './collect/protection.js';
+import { accessOf, collectProtection, hostingBuilds, lastRuns, remoteWorkflows, repositoryHere, seesRepository, tokenOf, tokenWrites } from './collect/protection.js';
 import { Reader } from './collect/reader.js';
 import { withoutTokens } from './collect/secrets.js';
 import { levelsOf } from './levels.js';
@@ -95,7 +96,7 @@ function withOwner(result, given, reader) {
 }
 
 /** `answers`, `readings` and `tried` are what this run was told. Nothing is read from an earlier one, and nothing is kept. */
-export function audit({ root, home, machine = false, github = false, tryWrite = false, answers = [], readings = [], tried = new Map() }) {
+export function audit({ root, home, machine = false, github = false, tryWrite = false, cloudTasks = null, answers = [], readings = [], tried = new Map() }) {
   const project = new Project(root);
   const facts = lazyFacts({
     project: () => collectProject(project),
@@ -108,6 +109,9 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     protection: () => (machine && github ? collectProtection(project.root, home, facts.pipeline.branches) : null),
     rollbackRuns: () => (machine && github ? lastRuns(project.root, home, facts.pipeline.rollback.filter((file) => facts.pipeline.workflows.includes(file))) : new Map()),
     repository: () => (machine ? repositoryHere(project.root, home) : null),
+    remoteWorkflows: () => (machine && github ? remoteWorkflows(project.root, home, facts.pipeline.workflows) : null),
+    cloud: () => (machine && cloudTasks ? cloudTasksHere(cloudTasks, project.root, facts.repository) : null),
+    hostingBuilds: () => (machine && github ? hostingBuilds(project.root, home) : null),
     tried: () => tried,
     looked: () => ({ machine, github: machine && github }),
     machine: () => (machine ? collectMachine(home, project.root) : null),
@@ -146,7 +150,7 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     schemaVersion: SCHEMA_VERSION,
     looked: { project: true, machine, github: machine && github },
     behind: commitsBehind(project.root),
-    levels: Object.fromEntries(DIRECTIONS.map((direction) => [direction, { ...levelsOf(counted(direction)), saidByOwner: counted(direction).filter((r) => r.owner && !r.reading).length, readInCode: counted(direction).filter((r) => r.reading).length }])),
+    levels: Object.fromEntries(DIRECTIONS.map((direction) => [direction, { ...levelsOf(counted(direction)), saidByOwner: counted(direction).filter((r) => r.owner && !r.reading).length, readInCode: counted(direction).filter((r) => r.reading).length, yoursToCheck: counted(direction).filter((r) => r.status === 'yours to check').length }])),
     tried: tried.size > 0 ? [...tried].map(([code, state]) => `${code}=${state}`) : undefined,
     results,
   };

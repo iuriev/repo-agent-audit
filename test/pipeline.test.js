@@ -146,22 +146,26 @@ cases('DEL-01', [
   ['nothing', {}, 'not checked'],
   ['a workflow that only tests', { ...manifest, ...CI }, 'not checked'],
 ]);
-test('DEL-02 never passes by itself, and DEL-03 is left to the owner without a pass', (t) => {
+test('DEL-02 and DEL-03 are left to the owner without a pass when a trial cannot be seen', (t) => {
   const dirs = world(t, { project: { 'rollback.sh': 'x\n', 'deploy/backup/run.sh': 'x\n', 'old-backup-2020/site/a.js': 'x\n' } });
-  assert.deepEqual([check('DEL-02', dirs).status, check('DEL-02', dirs).found], ['not checked', ['rollback.sh']]);
+  assert.deepEqual([check('DEL-02', dirs).status, check('DEL-02', dirs).found], ['yours to check', ['rollback.sh']]);
   assert.deepEqual([check('DEL-03', dirs).status, check('DEL-03', dirs).found], ['yours to check', ['deploy/backup/run.sh']]);
 });
 
 test('DEL-02: no rollback is a failure only when something is deployed from here', (t) => {
   const dirs = world(t, { project: { ...flow(job('ship', [SHIP])) } });
   assert.equal(check('DEL-02', dirs).status, 'fail');
-  assert.equal(check('DEL-02', world(t)).status, 'not checked');
+  assert.equal(check('DEL-02', world(t)).status, 'not applicable');
+  const hosted = check('DEL-02', world(t, { project: { 'wrangler.jsonc': '{}' } }));
+  assert.deepEqual([hosted.status, hosted.found], ['yours to check', ['wrangler.jsonc']]);
+  assert.match(hosted.note, /^Cloudflare deploys this and keeps the earlier versions/);
+  assert.match(hosted.step, /npx wrangler rollback/);
 });
 test('DEL-02: GitHub tells whether the rollback ever ran', () => {
   const run = (day) => rest.find((c) => c.id === 'DEL-02').run({ pipeline: { rollback: ['.github/workflows/rollback.yml'], deploys: [{}], platform: [], broken: [], truncated: false }, rollbackRuns: new Map([['.github/workflows/rollback.yml', day]]) });
   assert.equal(run('').status, 'fail');
-  assert.deepEqual([run('2026-12-01').status, run('2026-12-01').detail.length], ['not checked', 1]);
-  assert.deepEqual([run(null).status, run(null).detail], ['not checked', []]);
+  assert.deepEqual([run('2026-12-01').status, run('2026-12-01').note], ['pass', '.github/workflows/rollback.yml  last ended well on 2026-12-01, started by hand']);
+  assert.deepEqual([run(null).status, run(null).detail], ['yours to check', []]);
 });
 
 test('DEL-03: a key on this machine that opens the copies is a failure, any other is not', (t) => {

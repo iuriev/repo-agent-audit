@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { parseCloudTasks } from '../src/collect/cloud.js';
 import { Sessions } from '../src/collect/sessions.js';
 import { bait, check, world } from './helpers.js';
 
@@ -30,7 +31,7 @@ test('foreign text is told from the project’s own pages', () => {
 
 test('a log that only quotes another log proves nothing', () => {
   const quoted = JSON.stringify({ type: 'user', message: { content: [mode('bypassPermissions'), tool('WebFetch', { url: 'https://example.org' })].join('\n') } });
-  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, admin: 0, adminPages: [], foreign: 0, kinds: [] });
+  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, admin: 0, adminPages: [], foreign: 0, kinds: [], setUp: 0, setUpKinds: [] });
 });
 
 test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) => {
@@ -121,4 +122,30 @@ test('SEC-13 says when and where a key was seen', (t) => {
     '.claude/history.jsonl': `${JSON.stringify({ display: `OTHER_TOKEN=${bait.plain('two')}`, timestamp: 1790000000000, project: '/work/shop' })}\n`,
   } });
   assert.deepEqual(check('SEC-13', dirs).detail, [`API_TOKEN  last seen on 2026-09-21 in ~/.zsh_history. ${unknown('another project')}`, `OTHER_TOKEN  last seen on 2026-09-21 in a session of shop in ~/.claude/history.jsonl. ${unknown('shop')}`]);
+});
+
+test('FLEET-01: a session that set up a schedule or a loop is named, and nobody is asked', (t) => {
+  const dirs = world(t);
+  logs(dirs, { 'a.jsonl': [mode('auto'), tool('CronCreate', { cron: '0 3 * * *' }), tool('ScheduleWakeup', { delaySeconds: 600 })], 'b.jsonl': [mode('auto'), tool('Bash', { command: 'echo CronCreate' })] });
+  const result = check('FLEET-01', dirs);
+  assert.deepEqual([result.status, result.found, result.question], ['yours to check', ['1 of the last 2 sessions of this project set up a loop that wakes itself, a schedule: what they started cannot be seen from here'], undefined]);
+  assert.match(result.step, /https:\/\/claude\.ai\/code /);
+});
+
+test('FLEET-01: the scheduled tasks of the account are read, and only one for this project is named', (t) => {
+  const dirs = world(t);
+  const root = realpathSync(dirs.root);
+  const list = (tasks, more = false) => parseCloudTasks(`HTTP 200\n${JSON.stringify({ data: tasks, has_more: more })}`);
+  const task = (extra) => ({ id: 'trig_1', name: 'Morning', enabled: true, cron_expression: 'CRON_TZ=Europe/Kyiv 42 6 * * *', derived_state: { folders: ['/somewhere/else'], permission_mode: 'auto', prompt: `do not show ${bait.plain('p')}` }, ...extra });
+  const at = (cloudTasks) => check('FLEET-01', dirs, { machine: true, cloudTasks });
+  const none = at(list([task(), task({ enabled: false, derived_state: { folders: [root] } })]));
+  assert.deepEqual([none.status, none.note], ['pass', 'no unattended run was found; of the 1 scheduled task that your Claude account has switched on, none can work in this project']);
+  for (const here of [task({ derived_state: { folders: [dirname(root)], permission_mode: 'auto' } }), task({ derived_state: { folders: [], prompt: `work in ${root}/src` } })]) {
+    const result = at(list([here]));
+    assert.equal(result.status, 'yours to check');
+    assert.match(result.found[0], /^scheduled task "Morning", CRON_TZ=Europe\/Kyiv 42 6 \* \* \*(?:, mode auto)?  of your Claude account can work in this project$/);
+    assert.ok(!JSON.stringify(result).includes('do not show'));
+  }
+  assert.match(at(list([task()], true)).note, /What cannot be seen from here/, 'a list that is not whole proves nothing');
+  assert.equal(parseCloudTasks('HTTP 401\n{"error":"x"}'), null);
 });

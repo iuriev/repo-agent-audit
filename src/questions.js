@@ -78,8 +78,4 @@ export const QUESTIONS = {
     text: 'How does a new version reach the users?',
     options: [choice('from-git', 'pass', 'A service or CI builds it from git by itself'), choice('by-hand', 'fail', 'Somebody starts it from a laptop'), choice('nothing', 'none', 'Nothing is deployed')],
   },
-  'DEL-02': {
-    text: 'Can one command bring back the previous version, and has it been tried?',
-    options: [choice('tried', 'pass', 'Yes, and it was tried with the present database'), choice('untried', 'fail', 'There is no such command, or it was never tried'), choice('nothing', 'none', 'Nothing is deployed')],
-  },
 };

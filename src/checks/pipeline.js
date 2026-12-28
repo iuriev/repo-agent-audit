@@ -2,6 +2,7 @@ import { safeLabel } from '../collect/secrets.js';
 import { at, fail, none, pass, question, unknown, withDetail, yours } from './results.js';
 import { OF_THE_MACHINE } from './security.js';
 
+const HOSTING = [[/^wrangler\./, 'Cloudflare'], [/^vercel\.json$/, 'Vercel'], [/^netlify\.toml$/, 'Netlify']];
 const NEEDS_GITHUB = 'Run again with --machine --github to ask GitHub.';
 const ONLY_ACTIONS = 'Only GitHub Actions is read by this version.';
 const NAMES = { types: 'types', lint: 'linter', tests: 'tests' };
@@ -139,7 +140,10 @@ const delivery = [
       const left = unread(facts);
       if (left) return left;
       if (otherCi.length > 0) return question(ONLY_ACTIONS, otherCi);
-      if (platform.length > 0) return question('A hosting service seems to deploy this. Does it deploy by itself from git?', platform);
+      // A check that a hosting service left on the newest commit shows that it builds from git: nobody is asked.
+      const builds = facts.hostingBuilds ?? [];
+      if (builds.length > 0) return pass(builds.map((b) => `${b.service} ${b.ended} commit ${b.commit} of ${safeLabel(b.branch)} by itself`).join(', '));
+      if (platform.length > 0) return question(`A hosting service seems to deploy this. Does it deploy by itself from git?${facts.looked.github ? '' : ` ${NEEDS_GITHUB} The newest commit may show who built it.`}`, platform);
       if (byHand.length > 0) return fail(byHand.map((name) => `package.json  ${name}: deploys from the machine it is started on`));
       return question('No deploy was found. Is there anything to deploy, and from where?');
     },
@@ -151,15 +155,25 @@ const delivery = [
     why: 'After a bad deploy the old version is the fastest repair. A rollback nobody tried may fail on that day.',
     next: 'Write one command that returns the previous version, run it once, and note the date.',
     run(facts) {
-      const { rollback, deploys, platform } = facts.pipeline;
-      if (rollback.length === 0 && deploys.length > 0 && platform.length === 0) return unread(facts) ?? fail(['no workflow, script or file for a rollback']);
+      const { rollback, deploys, platform, byHand = [] } = facts.pipeline;
+      const builds = facts.hostingBuilds ?? [];
+      // A hosting service keeps the earlier versions itself, so a missing rollback file is no failure there.
+      const hosted = platform.length > 0 || builds.length > 0;
+      if (rollback.length === 0 && (deploys.length > 0 || byHand.length > 0) && !hosted) return unread(facts) ?? fail(['no workflow, script or file for a rollback']);
       const runs = [...facts.rollbackRuns];
       if (runs.length === rollback.length && runs.length > 0 && runs.every(([, day]) => day === '')) return fail(runs.map(([file]) => `${file}  never ended well after a start by hand`));
       const tried = runs.filter(([, day]) => day).map(([file, day]) => `${file}  last ended well on ${day}, started by hand`);
+      // GitHub saw every rollback end well after a person started it: that is the trial, and nobody is asked.
+      if (runs.length === rollback.length && runs.length > 0 && tried.length === runs.length) return pass(tried.join(', '));
       if (facts.looked?.github && runs.some(([, day]) => day === null)) tried.push(`When it was last started by hand is not known. ${unanswered(facts)}`);
-      return rollback.length > 0
-        ? withDetail(question('Something here looks like a rollback. When was it last tried, and does the old code work with the new database?', rollback), tried)
-        : question('No rollback was found. How do you return the previous version, and when was that last tried?');
+      const TRY = 'Then look whether the old code works with the data as it is now, and write down the date.';
+      if (rollback.length > 0) return withDetail(yours('Something here looks like a rollback. Whether it was ever tried cannot be seen from here.', rollback, `Run it once. ${TRY}`), tried);
+      if (hosted) {
+        const service = builds[0]?.service ?? HOSTING.find(([files]) => platform.some((file) => files.test(file)))?.[1];
+        const how = { Cloudflare: 'Return to the version before once with `npx wrangler rollback` (`npx wrangler deployments list` shows them), and push again to come back to the newest.', Vercel: 'Return to the version before once with `vercel rollback`, and deploy again to come back to the newest.' }[service] ?? 'On the page of deploys of your hosting, publish the version before once, and then the newest again.';
+        return yours(`${service ?? 'A hosting service'} deploys this and keeps the earlier versions. Whether going back was ever tried cannot be seen from here.`, platform, `${how} ${TRY}`);
+      }
+      return none('no deploy was found, so there is no version to go back to');
     },
   },
   {
@@ -197,8 +211,26 @@ const fleet = [
         const missing = [!r.steps && 'no limit of turns or money', !r.time && 'no time limit', r.strangers && 'reads the settings and hooks of a stranger’s branch'].filter(Boolean);
         return missing.length > 0 ? [`${at(r)}  ${missing.join(', ')}`] : [];
       });
-      if (bad.length > 0) return withDetail(fail(bad), runs.some((r) => r.ofThisMachine) ? [OF_THE_MACHINE] : []);
-      return unread(facts) ?? yours(`${runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.'} Whether an agent works without you anywhere else, in the cloud, on a schedule or in a loop, cannot be seen from here.${facts.looked.machine ? '' : ' With --machine the scheduled tasks of this machine are read too.'}`, runs.map((r) => at(r)), 'Look where your agents can run without you, for Claude Code at https://claude.ai/code : each such run needs a limit of time and of turns or money.');
+      // What GitHub and the session logs add to what the files show. Neither is asked of the owner.
+      const remote = facts.remoteWorkflows ?? null;
+      const ranAlone = runs.filter((r) => remote?.scheduled.has(r.file)).map((r) => `${r.file}  last ran on a schedule on ${remote.scheduled.get(r.file)}`);
+      const detail = [...(runs.some((r) => r.ofThisMachine) ? [OF_THE_MACHINE] : []), ...new Set(ranAlone)];
+      if (bad.length > 0) return withDetail(fail(bad), detail);
+      const left = unread(facts);
+      if (left) return left;
+      if (remote?.missing.length > 0) return withDetail(unknown('GitHub has workflows that this folder does not hold, so they were not read. Pull, or change to the branch that has them, and scan again.', remote.missing), detail);
+      const sessions = facts.machine?.traces.sessions;
+      const setUp = sessions?.setUp > 0 ? [`${sessions.setUp} of the last ${sessions.total} sessions of this project set up ${sessions.setUpKinds.join(', ')}: what they started cannot be seen from here`] : [];
+      // The list of scheduled tasks of the owner's Claude account, when the skill handed it over.
+      const cloud = facts.cloud ?? null;
+      if (cloud?.complete) {
+        const tasks = cloud.here.map((task) => `scheduled task "${task.name}"${task.schedule ? `, ${task.schedule}` : ''}${task.mode ? `, mode ${task.mode}` : ''}  of your Claude account can work in this project`);
+        const found = [...runs.map((r) => at(r)), ...tasks, ...setUp];
+        if (tasks.length > 0) return withDetail(yours('A scheduled task of your Claude account can work in this project. A limit of its turns or money cannot be seen from here.', found, '1. Open https://claude.ai/code and press "Scheduled" in the menu on the left. 2. Open the task that is named here. 3. Look at what it is told to do and how often it runs: switch it off if you do not need it, and say in its prompt when it must stop.'), detail);
+        return withDetail(pass(`${runs.length > 0 ? 'the runs that were found are limited' : 'no unattended run was found'}; of the ${cloud.on} scheduled task${cloud.on === 1 ? '' : 's'} that your Claude account has switched on, none can work in this project`), [...detail, ...runs.map((r) => at(r)), ...setUp]);
+      }
+      const seen = [runs.length > 0 ? 'The runs that were found are limited.' : 'No unattended run was found.', !facts.looked.machine && 'With --machine the scheduled tasks of this machine and the session logs are read too.', facts.looked.machine && !facts.looked.github && 'With --github the workflows that only GitHub has are found too.'].filter(Boolean).join(' ');
+      return withDetail(yours(`${seen} What cannot be seen from here: the scheduled tasks and cloud sessions of your account, and agents on other machines.`, [...runs.map((r) => at(r)), ...setUp], '1. Open https://claude.ai/code and press "Scheduled" in the menu on the left: these tasks start an agent without you. 2. Look at "Recents" on the same page: sessions with a screen mark run in the cloud. 3. Each task that repeats needs a limit of time and of turns or money, and none may run for a project that you do not want it in.'), detail);
     },
   },
   {

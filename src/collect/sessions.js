@@ -9,6 +9,9 @@ const SEARCHED = /"type":"tool_use","id":"[^"]*","name":"WebSearch"/;
 const MAIL = /"type":"tool_use","id":"[^"]*","name":"mcp__[\w-]*mail[\w-]*(?:get|read|search|list)[\w-]*"/i;
 // The extension of Claude works in the browser of the owner, with the owner's sign-ins.
 const VISITED = /"type":"tool_use","id":"[^"]*","name":"mcp__claude-in-chrome__[\w-]+","input":\{[^{}]*?"url":"(?:https?:\/\/)?([^"/?#]+)(\/[^"?#]*)?/g;
+// Tools with which a session sets up work that goes on without the owner. Only real calls match, see above.
+const SETS_UP = /"type":"tool_use","id":"[^"]*","name":"(CronCreate|RemoteTrigger|ScheduleWakeup)"/g;
+const SET_UP = { CronCreate: 'a schedule', RemoteTrigger: 'a run in the cloud', ScheduleWakeup: 'a loop that wakes itself' };
 /** Pages where one can change code, servers, access or money. Only these names are ever printed. */
 const ADMIN = [
   ['GitHub settings', /^github\.com$/, /^\/(?:settings(?:\/|$)|organizations\/[^/]+\/settings|[^/]+\/[^/]+\/settings(?:\/|$))/],
@@ -47,7 +50,7 @@ export class Sessions {
   read(name, text, time = 0) {
     if (!name.endsWith('.jsonl')) return;
     const id = name.split(/[\\/]/)[0].replace(/\.jsonl$/, '');
-    if (!this.#all.has(id)) this.#all.set(id, { time: 0, known: false, withoutQuestions: false, admin: new Set(), kinds: new Set() });
+    if (!this.#all.has(id)) this.#all.set(id, { time: 0, known: false, withoutQuestions: false, admin: new Set(), kinds: new Set(), setUp: new Set() });
     const session = this.#all.get(id);
     session.time = Math.max(session.time, time);
     session.known ||= STARTED.test(text);
@@ -56,6 +59,7 @@ export class Sessions {
       const page = adminPage(host, path);
       if (page) session.admin.add(page);
     }
+    for (const [, tool] of text.matchAll(SETS_UP)) session.setUp.add(SET_UP[tool]);
     if (SEARCHED.test(text)) session.kinds.add('web search');
     if (MAIL.test(text)) session.kinds.add('mail');
     if ([...text.matchAll(OPENED)].some(([, host]) => !LOCAL.test(host))) session.kinds.add('web pages');
@@ -70,6 +74,8 @@ export class Sessions {
       adminPages: [...new Set(latest.flatMap((s) => [...s.admin]))].sort(),
       foreign: latest.filter((s) => s.kinds.size > 0).length,
       kinds: [...new Set(latest.flatMap((s) => [...s.kinds]))].sort(),
+      setUp: latest.filter((s) => s.setUp.size > 0).length,
+      setUpKinds: [...new Set(latest.flatMap((s) => [...s.setUp]))].sort(),
     };
   }
 }

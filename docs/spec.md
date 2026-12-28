@@ -43,7 +43,22 @@ It is not a code-quality score. A linter config or a README badge does not raise
    A failure has to name a real threat: a small deviation holds no level. What no program on this machine can see
    (which GitHub Apps write, a second way into the server, whether a backup was ever restored, agents that run
    elsewhere) is "yours to check": listed apart with its step, never asked, never a pass and never a failure, and no
-   part of a level. The questions that are left are those not yet replaced.
+   part of a level. Each level says how many such things its direction has, so that a top level is never read as
+   fully proven. The questions that are left are those not yet replaced.
+   FLEET-01 also reads the session logs for sessions that set up a schedule, a cloud run or a loop that wakes
+   itself (the last 5 count, and only real calls of the tool), and asks GitHub which workflows this folder does not
+   hold and when each last ran on a schedule. A workflow that only GitHub has was not read, so the check is not
+   checked until the folder holds it. What stays yours to check is narrower: the scheduled tasks and cloud sessions
+   of the account, and other machines.
+   The scheduled tasks of the owner's Claude account are read too (`--cloud-tasks`): only a session of Claude Code
+   can ask for that list, so the skill calls `RemoteTrigger` with `list` and hands the result to the scanner
+   untouched, and the scanner judges it. A task counts for this project when it is switched on and is given its
+   folder, one around or within it, or names the folder or the repository. With a whole list and no such task
+   FLEET-01 passes; a task that does work here is named (never its prompt) and stays yours to check, because a
+   task shows no limit of turns or money.
+   DEL-01 reads on GitHub which hosting service left a check on the newest commit of the default branch: that is
+   proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
+   hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.
 
 ## Results
 
@@ -241,7 +256,7 @@ or a schedule, or with a checkout, it is judged as a deploy.
 | ID | Fails when | How | Level |
 | --- | --- | --- | --- |
 | DEL-01 | there is no deploy from CI | S+Q | 1 |
-| DEL-02 | a rollback is not one command, or was never tried | S+G+Q | 2 |
+| DEL-02 | a rollback is not one command, or was never tried | S+G+Y | 2 |
 | DEL-03 | no backup was ever restored, or the agent can delete the backups | S+M+Y | 2 |
 
 DEL-02 fails when there is a deploy and nothing in the workflows, scripts and file names is a rollback, or when

@@ -156,3 +156,27 @@ test('the report explains its directions and levels to somebody who sees it for 
   assert.deepEqual(Object.keys(legend.directions), ['security', 'isolation', 'pipeline', 'delivery', 'fleet']);
   for (const { asks, levels } of Object.values(legend.directions)) assert.ok(asks.endsWith('?') && levels.length === 3);
 });
+
+test('DEL-01: a hosting service that built the newest commit is seen on GitHub, and nobody is asked', (t) => {
+  const project = { 'wrangler.jsonc': '{ "name": "shop" }\n', 'a.js': '1\n' };
+  const runs = (list) => ({ 'repos/acme/shop': '{"default_branch":"main"}', 'repos/acme/shop/commits/main/check-runs?per_page=100': JSON.stringify({ check_runs: list }) });
+  const sha = 'a'.repeat(40);
+  const built = one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, head_sha: sha, conclusion: 'failure' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'DEL-01');
+  assert.deepEqual([built.status, built.note, built.question], ['pass', 'Cloudflare built commit aaaaaaa of main by itself', undefined]);
+  const none = one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, head_sha: sha, conclusion: 'success' }])), project), 'DEL-01');
+  assert.deepEqual([none.status, Boolean(none.question)], ['not checked', true]);
+  assert.equal(one(withGh(t, gh([['owner', true, null]], {}), project), 'DEL-01').status, 'not checked', 'GitHub gave no answer');
+});
+
+test('FLEET-01: a workflow that only GitHub has was not read, and a schedule that ran is dated', (t) => {
+  const night = 'on:\n  schedule:\n    - cron: "0 3 * * *"\njobs:\n  a:\n    timeout-minutes: 10\n    steps:\n      - run: claude -p "work" --max-turns 5\n';
+  const project = { '.github/workflows/night.yml': night };
+  const github = (paths) => ({
+    'repos/acme/shop/actions/workflows?per_page=100': JSON.stringify({ workflows: paths.map((path) => ({ path, state: 'active' })) }),
+    'repos/acme/shop/actions/runs?event=schedule&per_page=50': JSON.stringify({ workflow_runs: [{ path: '.github/workflows/night.yml', created_at: '2026-12-27T03:00:00Z' }, { path: '.github/workflows/night.yml', created_at: '2026-12-20T03:00:00Z' }] }),
+  });
+  const same = one(withGh(t, gh([['owner', true, null]], github(['.github/workflows/night.yml', 'dynamic/dependabot/dependabot-updates'])), project), 'FLEET-01');
+  assert.deepEqual([same.status, same.detail], ['yours to check', ['.github/workflows/night.yml  last ran on a schedule on 2026-12-27']]);
+  const more = one(withGh(t, gh([['owner', true, null]], github(['.github/workflows/night.yml', '.github/workflows/agent.yml'])), project), 'FLEET-01');
+  assert.deepEqual([more.status, more.found, more.question], ['not checked', ['.github/workflows/agent.yml'], undefined]);
+});

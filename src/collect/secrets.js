@@ -48,6 +48,9 @@ export function classifyValue(raw) {
   if (REFERENCE.test(value)) return 'reference';
   if (value.length < 8 || /^\d+$/.test(value) || COMMON.test(value)) return 'placeholder';
   if (PLACEHOLDER.test(value) || new Set(value).size < 5) return 'placeholder';
+  // Keys that a provider issues are plain ASCII. Words in another script without a digit are a hint to the reader,
+  // such as "придумай-пароль" in an example file (seen 2026-12-28).
+  if (/[^\x00-\x7F]/.test(value) && !/\d/.test(value)) return 'placeholder';
   if (/^(?:\.{0,2}\/|https?:\/\/[^@]*$)/.test(value)) return 'reference';
   return 'filled';
 }

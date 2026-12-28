@@ -117,6 +117,45 @@ export function lastRuns(root, home, files) {
   }));
 }
 
+// Apps of hosting services that build a commit by themselves and say so on it.
+const HOSTING_APPS = { 'cloudflare-workers-and-pages': 'Cloudflare', 'cloudflare-pages': 'Cloudflare', vercel: 'Vercel', netlify: 'Netlify', render: 'Render' };
+
+/**
+ * Reads only. Which hosting service built the newest commit of the default branch: a check that its app left on
+ * that very commit is proof that it builds from git. An empty list when none did, null when GitHub gave no answer.
+ */
+export function hostingBuilds(root, home) {
+  const repository = repositoryHere(root, home);
+  const branch = repository && ask(home, `repos/${repository}`).body?.default_branch;
+  if (typeof branch !== 'string' || !NAME.test(branch.replaceAll('/', '-'))) return null;
+  const answer = ask(home, `repos/${repository}/commits/${encodeURIComponent(branch)}/check-runs?per_page=100`);
+  if (answer.failed || !Array.isArray(answer.body?.check_runs)) return null;
+  const seen = new Map();
+  for (const run of answer.body.check_runs) {
+    const service = HOSTING_APPS[run?.app?.slug];
+    if (service && /^[0-9a-f]{40}$/.test(run.head_sha ?? '') && !seen.has(service)) seen.set(service, { service, branch, commit: run.head_sha.slice(0, 7), ended: run.conclusion === 'success' ? 'built' : 'started to build' });
+  }
+  return [...seen.values()];
+}
+
+/**
+ * Reads only. What GitHub knows of the workflows and this folder does not: those that are not here (another
+ * branch, or this folder is behind), and the day each one last ran on a schedule. Null when GitHub gave no answer.
+ */
+export function remoteWorkflows(root, home, local) {
+  const repository = repositoryHere(root, home);
+  const list = repository && ask(home, `repos/${repository}/actions/workflows?per_page=100`);
+  if (!list || list.failed || !Array.isArray(list.body?.workflows)) return null;
+  const known = list.body.workflows.filter((w) => w?.state === 'active' && /^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(w.path ?? '')).map((w) => w.path);
+  const runs = ask(home, `repos/${repository}/actions/runs?event=schedule&per_page=50`);
+  const scheduled = new Map();
+  for (const run of runs.failed || !Array.isArray(runs.body?.workflow_runs) ? [] : runs.body.workflow_runs) {
+    const day = /^\d{4}-\d\d-\d\d/.exec(run?.created_at ?? '')?.[0];
+    if (day && known.includes(run.path) && !(scheduled.get(run.path) > day)) scheduled.set(run.path, day);
+  }
+  return { missing: known.filter((path) => !local.includes(path)).sort(), scheduled };
+}
+
 export function collectProtection(root, home, wanted) {
   const repository = repositoryHere(root, home);
   if (!repository) return null;

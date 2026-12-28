@@ -15,17 +15,17 @@ const cli = (dirs, ...args) => spawnSync(process.execPath, [CLI, dirs.root, ...a
 
 test('each kind of answer gives its verdict and is marked as the owner’s word', (t) => {
   const dirs = world(t);
-  for (const [option, status] of [['tried', 'pass'], ['untried', 'fail'], ['nothing', 'not applicable']]) {
-    const result = at('DEL-02', dirs, { answers: say('DEL-02', option, dirs) });
-    assert.deepEqual([result.status, result.owner], [status, { answer: option, text: QUESTIONS['DEL-02'].options.find((o) => o.id === option).text }]);
+  for (const [option, status] of [['from-git', 'pass'], ['by-hand', 'fail'], ['nothing', 'not applicable']]) {
+    const result = at('DEL-01', dirs, { answers: say('DEL-01', option, dirs) });
+    assert.deepEqual([result.status, result.owner], [status, { answer: option, text: QUESTIONS['DEL-01'].options.find((o) => o.id === option).text }]);
   }
 });
 
 test('an answer counts for the scan it is given to, and the next one starts from nothing', (t) => {
   const dirs = world(t);
-  const answers = say('DEL-02', 'tried', dirs);
-  assert.equal(at('DEL-02', dirs, { answers }).status, 'pass');
-  const next = at('DEL-02', dirs);
+  const answers = say('DEL-01', 'from-git', dirs);
+  assert.equal(at('DEL-01', dirs, { answers }).status, 'pass');
+  const next = at('DEL-01', dirs);
   assert.deepEqual([next.status, next.owner, next.misfit], ['not checked', undefined, false]);
   assert.equal(existsSync(join(dirs.home, '.config')), false);
 });
@@ -57,22 +57,23 @@ test('a part that could not be read is not a question', (t) => {
 test('the levels count answers and say how many', (t) => {
   const dirs = world(t, { project: { 'vercel.json': '{}' } });
   const { levels } = audit({ ...dirs, machine: true, answers: say('DEL-01', 'from-git', dirs) });
-  assert.deepEqual(levels.delivery, { proven: 1, possible: 2, saidByOwner: 1, readInCode: 0 });
+  // The rollback of a hosting service cannot be seen to have been tried: it holds no level, and the level says so.
+  assert.deepEqual(levels.delivery, { proven: 2, possible: 2, saidByOwner: 1, readInCode: 0, yoursToCheck: 1 });
   assert.equal(audit({ ...dirs, machine: true }).levels.delivery.proven, 0);
 });
 
 test('the command takes what the report offers with the scan, writes nothing and remembers nothing', (t) => {
   const dirs = world(t, { project: { a: '1' } });
   const before = [fingerprint(dirs.root), fingerprint(dirs.home)];
-  const { evidence } = JSON.parse(cli(dirs, '--json').stdout).results.find((r) => r.id === 'DEL-02');
+  const { evidence } = JSON.parse(cli(dirs, '--json').stdout).results.find((r) => r.id === 'DEL-01');
   const secret = bait.github('typed');
-  for (const bad of [`DEL-02=${secret}@${evidence}`, `DEL-02=yes@${evidence}`, `SEC-01=pass@${evidence}`, 'DEL-02=tried', `constructor=tried@${evidence}`, `DEL-02=tried@${evidence}\n`]) {
+  for (const bad of [`DEL-01=${secret}@${evidence}`, `DEL-01=yes@${evidence}`, `SEC-01=pass@${evidence}`, 'DEL-01=from-git', `constructor=tried@${evidence}`, `DEL-01=from-git@${evidence}\n`]) {
     const run = cli(dirs, '--answer', bad);
     assert.equal(run.status, 2, bad);
     assert.ok(!`${run.stdout}${run.stderr}`.includes(secret.slice(0, 12)));
   }
-  for (const gone of [['--forget', 'DEL-02'], ['--no-answers'], ['--tried', 'x=dead']]) assert.equal(cli(dirs, ...gone).status, 2, gone[0]);
-  assert.match(cli(dirs, '--answer', `DEL-02=tried@${evidence}`).stdout, /DEL-02: said by the owner: Yes, and it was tried with the present database/);
+  for (const gone of [['--forget', 'DEL-01'], ['--no-answers'], ['--tried', 'x=dead']]) assert.equal(cli(dirs, ...gone).status, 2, gone[0]);
+  assert.match(cli(dirs, '--answer', `DEL-01=from-git@${evidence}`).stdout, /DEL-01: said by the owner: A service or CI builds it from git by itself/);
   assert.doesNotMatch(cli(dirs).stdout, /said by the owner/);
   assert.deepEqual([fingerprint(dirs.root), fingerprint(dirs.home)], before);
 });
