@@ -1,6 +1,7 @@
 // Every check takes facts and gives { status, found, note }. Facts hold names and places, never values.
 
 import { realpathSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { triedCode } from '../answers.js';
 import { isEnvFile } from '../collect/git.js';
@@ -108,7 +109,11 @@ const real = (path) => {
 };
 const HERE = real(fileURLToPath(new URL('../..', import.meta.url)));
 /** The installed copy that this very scan runs from. Whoever runs it has trusted it already, and asking about it after each of its updates only repeats the question. */
-const isThisAudit = (copy) => Boolean(copy?.path && HERE && real(copy.path) === HERE);
+// A session that began before an update still runs the older copy, which lies next to the installed one.
+const isThisAudit = (copy) => {
+  const path = copy?.path && real(copy.path);
+  return Boolean(path && HERE && (path === HERE || (dirname(path) === dirname(HERE) && /[\\/]\.claude[\\/]plugins[\\/]cache[\\/]/.test(HERE))));
+};
 
 function clean(facts, note) {
   if (facts.claude.broken.length > 0) return unknown(`Could not read ${facts.claude.broken.join(', ')}.`);

@@ -80,6 +80,9 @@ evidence of a setting.
   question without knowing of each other. Only when they choose the same option, each with a file and a line that
   exist, is it used. It counts for the scan it is given to, and only when it carries the code of what that scan finds.
 - Where the owner and the reading differ, the worse one counts.
+- What agents can read is not asked of the owner in the plugin (owner's decision, 2026-12-28): a word is no proof
+  of what code does. When the two differ, a third agent reads; when no two agree, the check stays "not checked" and
+  the report names the places they gave. The scanner alone, run by hand, still takes `--answer` for these.
 - Agents read only for checks that code can settle: SEC-16, ISO-02, ISO-05, PIPE-01, PIPE-02, DEL-01. Whether a backup
   was restored is not in the code.
 - For SEC-16 they read the installed plugins, which they see only by asking for them. They also name what is worth

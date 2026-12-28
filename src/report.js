@@ -23,8 +23,8 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     improve: holding(results, levels),
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
     yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step }) => ({ id, direction, title, why, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
-    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading }) => ({
-      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : question, misfit: misfit || undefined, owner, reading,
+    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead }) => ({
+      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
     canTry: results.flatMap((r) => r.canTry),
@@ -32,6 +32,9 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     toRead: results.filter((r) => r.toRead).map(({ id, evidence, found, detail, note, question, toRead, traits }) => ({ id, evidence, start: cut([...found, ...detail]), note, question: question.ask ?? question.text, options: question.options, lookFor: toRead, traits })),
   });
 }
+
+/** What agents can read in the code is not asked of the owner: a word is no proof of what the code does. Only the step stays. */
+const unasked = (question) => (question?.step ? { step: question.step } : undefined);
 
 const readBy = ({ reading }) => `Two agents read it in the code (${reading.places.join(', ')}): ${reading.text}`;
 

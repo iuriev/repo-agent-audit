@@ -100,7 +100,9 @@ test('the short form keeps every open check and its question, and is short', (t)
   const full = JSON.parse(cli(dirs, '--machine', '--json').stdout).results;
   assert.deepEqual(brief.open.map((r) => r.id), full.filter((r) => ['fail', 'not checked'].includes(r.status)).map((r) => r.id));
   assert.deepEqual(brief.yours.map((r) => [r.id, Boolean(r.step)]), full.filter((r) => r.status === 'yours to check').map((r) => [r.id, true]));
-  assert.ok(brief.open.every((r) => Boolean(r.question) === Boolean(full.find((f) => f.id === r.id).question)));
+  // What agents can read in the code is never a question to the owner.
+  assert.ok(brief.open.every((r) => Boolean(r.question?.text) === Boolean(full.find((f) => f.id === r.id).question?.text && !full.find((f) => f.id === r.id).toRead)));
+  assert.ok(brief.toRead.length > 0 && brief.toRead.every((r) => !brief.open.find((o) => o.id === r.id).question?.text));
   assert.equal(brief.open.length + brief.yours.length + brief.settled.length, full.length);
   assert.ok(run.stdout.length < 25_000, String(run.stdout.length));
 });

@@ -62,11 +62,15 @@ only what they can answer at once or after a look at one page.
    what the owner or the other agent said. Each sends back an option and a place.
    - Both name the same option: add one `--reading ID=OPTION@EVIDENCE:FILE:LINE` for each agent to your list.
    - `TRAIT` lines of either: add `--trait ID=TRAIT:FILE:LINE` for each.
-   - They differ, or one says `not-shown`: add nothing. It stays "not checked".
+   - They differ, or one says `not-shown`: start the same agent a third time, with the same text and no word of what
+     the first two said. When it names the option of one of them, add the `--reading` of those two. When it does not,
+     add nothing: the check stays "not checked". The owner is never asked what the code does: the report then names
+     the places that the agents gave, as places to look at.
    - The scanner refuses the next scan (exit code 2): take the readings of the last question out of your list and scan
      again. A reading with `misfit` in the result was about something else: take it out too.
 5. **Ask what is left.** Scan again if step 3 or 4 ran. The questions are the entries of `open` whose `question` has a
-   `text`; an entry with only a `step` is not asked. If there are none, go on.
+   `text`; an entry with only a `step`, or without a `question`, is not asked: what agents could not settle by
+   reading stays "not checked". If there are none, go on.
    The entries of `yours` are never asked: no program on this machine can see them, and a word is no proof. They go
    into the report.
    **Name the thing.** The owner has several projects, servers and accounts. Every question says which one is meant: the
