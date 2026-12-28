@@ -123,12 +123,17 @@ S: scanner. M: scanner with `--machine`. G: scanner with `--github`. Q: question
 Session logs of Claude Code (`--machine`) can prove a failure of SEC-12, SEC-17 and SEC-18: which sessions of this
 project read the web or mail, and which ran without permission questions. Only the last 5 sessions count, so that
 somebody who has mended a habit is not judged by last month. When none of these 5 ran without questions, SEC-18
-passes. For the other two silence is still a question: a page can be read in ways the log does not name. SEC-18 also reads the scheduled tasks of the machine. For SEC-13 the day and the folder in which a key
+passes. For the other two silence is still a question: a page can be read in ways the log does not name. SEC-18 also reads the scheduled tasks of the machine (launchd, cron), and FLEET-01 does too: only a task that
+names the folder of this project, written whole, from the home folder or through a link, or in a script that the task
+starts. A task for another folder belongs to another project and is not shown (owner's decision, 2026-12-28: a
+nightly task of one project stood in the report of another). For SEC-13 the day and the folder in which a key
 was seen are shown; the folder is not proof of whose key it is.
 
 SEC-10 fails when an agent opened a known administrator page (GitHub settings, hosting, payments) in the owner's own
 Chrome in the last 5 sessions, and passes when none of 5 did. Any other page is no finding. Another version or commit
-of a plugin has to be read again (SEC-16).
+of a plugin has to be read again (SEC-16). The installed copy that the scan itself runs from is named and not asked
+about: whoever runs it has trusted it already, and each of its updates repeated the question in every project
+(2026-12-28). A copy of the same plugin installed elsewhere is asked about like any other.
 
 SEC-09 compares names: a local key is of interest when the deploy takes a key of that name from the secrets of GitHub,
 or when a list of production keys kept in the project (`.env.production.example`) has it. A deploy that takes from
@@ -142,6 +147,10 @@ SEC-04: a sign-in that GitHub shows no such repository cannot write to it. This 
 asked; for any other account the report says who asked and that its role stays unknown. A wide token fails only when
 GitHub names the role of its account here as write or admin; an unknown role is a question with the page that
 settles it (owner's decision, 2026-12-26: the account was not a collaborator, and the failure was false).
+When the sign-in that asked is shown no such repository, PIPE-03, PIPE-05 and DEL-02 say what to do with it: a
+token that names no scopes is taken for a fine-grained one, which is shown only the repositories chosen for it, and
+the page that adds one is named; any other account signed in to `gh` is given with its `gh auth switch --user`, and
+with none `gh auth login` (2026-12-28).
 `--try-keys` knows Telegram and PostHog. The plugin speaks of it only after a scan that found such a key, and names
 what was found: somebody without these keys is never asked about them (changed 2026-12-26). 401 means dead, 200 and 403 mean that the key works, anything else is no
 answer. The name of an AWS key without its secret near it is no key.

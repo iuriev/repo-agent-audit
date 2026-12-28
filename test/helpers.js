@@ -27,7 +27,8 @@ export function world(t, { project = {}, home = {} } = {}) {
     mkdirSync(dir);
     for (const [path, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
-      writeFileSync(join(dir, path), typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+      // {PROJECT} stands for the folder of the project, which is not known before it is made.
+      writeFileSync(join(dir, path), typeof content === 'string' ? content.replaceAll('{PROJECT}', dirs.root) : JSON.stringify(content, null, 2));
     }
   }
   return dirs;

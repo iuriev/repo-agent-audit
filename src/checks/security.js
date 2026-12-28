@@ -1,5 +1,7 @@
 // Every check takes facts and gives { status, found, note }. Facts hold names and places, never values.
 
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { isEnvFile } from '../collect/git.js';
 import { COPIED_PROGRAM } from '../collect/project.js';
 import { safeLabel } from '../collect/secrets.js';
@@ -11,7 +13,7 @@ const ENDS_WITH_SEC_01 = 'Whether the values are the same cannot be seen from he
 // Secrets of a deploy that get it to the server and say nothing about the keys of the application.
 const REACHES_SERVER = /SSH|HOST|PORT|USER|REGISTRY|DOCKER|GHCR|KUBE|DEPLOY/i;
 const NEEDS_MACHINE = 'Run again with --machine to look at your own files outside the project.';
-export const OF_THE_MACHINE = 'A task under ~ belongs to this machine, not to this project. It counts here too: it runs as you and reaches the same files.';
+export const OF_THE_MACHINE = 'A task under ~ belongs to this machine, not to this project. It counts here because it names the folder of this project. Tasks for other folders are not shown.';
 const inSettings = (settings, line) => at({ file: settings.label, line });
 const PROTECTION = { none: 'without a passphrase', passphrase: 'with a passphrase', hardware: 'needs the hardware key' };
 
@@ -84,6 +86,17 @@ function scope({ project }) {
 }
 
 /** A clean result is worth only as much as was read. */
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+};
+const HERE = real(fileURLToPath(new URL('../..', import.meta.url)));
+/** The installed copy that this very scan runs from. Whoever runs it has trusted it already, and asking about it after each of its updates only repeats the question. */
+const isThisAudit = (copy) => Boolean(copy?.path && HERE && real(copy.path) === HERE);
+
 function clean(facts, note) {
   if (facts.claude.broken.length > 0) return unknown(`Could not read ${facts.claude.broken.join(', ')}.`);
   return facts.machine ? pass(note) : unknown(`Nothing in the project's own files. ${NEEDS_MACHINE}`);
@@ -375,8 +388,10 @@ export const security = [
     why: 'A plugin or a skill can bring hooks and programs that run on your machine.',
     next: 'Look at the named line. Remove the plugin, or report it to its author.',
     run(facts) {
-      const found = facts.claude.settings.flatMap((s) => s.plugins.map((name) => [`${s.label}  ${name}`, facts.claude.installed.get(name)?.version].filter(Boolean).join(' ')));
-      const brings = [...new Set(facts.claude.settings.flatMap((s) => s.plugins))].flatMap((name) => {
+      const others = (s) => s.plugins.filter((name) => !isThisAudit(facts.claude.installed.get(name)));
+      const itself = [...new Set(facts.claude.settings.flatMap((s) => s.plugins))].filter((name) => isThisAudit(facts.claude.installed.get(name))).map((name) => `${name}: this audit runs from it, so it is not asked about`);
+      const found = facts.claude.settings.flatMap((s) => others(s).map((name) => [`${s.label}  ${name}`, facts.claude.installed.get(name)?.version].filter(Boolean).join(' ')));
+      const brings = [...new Set(facts.claude.settings.flatMap(others))].flatMap((name) => {
         const { events = [], servers = [] } = facts.claude.installed.get(name) ?? {};
         const parts = [events.length > 0 && `starts programs at ${events.join(', ')}`, servers.length > 0 && `runs the servers ${servers.join(', ')}`].filter(Boolean);
         return parts.length > 0 ? [`${name}: ${parts.join('; ')}`] : [];
@@ -384,7 +399,7 @@ export const security = [
       if (facts.project.skills.length > 0) found.push(`.claude/skills  with programs: ${facts.project.skills.join(', ')}`);
       // The same name with other content is another plugin.
       const basis = `${facts.project.skillsState} ${[...facts.claude.installed].map(([name, { commit }]) => `${name} ${commit}`).filter((text) => found.some((line) => line.includes(text.split(' ')[0]))).sort().join(' ')}`.trim();
-      return found.length > 0 ? { ...withDetail(question('The programs of these have to be read.', found), brings), basis } : clean(facts);
+      return found.length > 0 ? { ...withDetail(question('The programs of these have to be read.', found), [...brings, ...itself]), basis } : clean(facts, itself[0]);
     },
   },
   {

@@ -48,7 +48,7 @@ test('no part of any secret reaches the text, the JSON or an error', (t) => {
       '.claude/settings.json': `{ "permissions": ${s()}`,
       '.claude.json': `{ "mcpServers": ${s()}`,
       '.claude/history.jsonl': `{"display":"MY_API_KEY=${s()}","timestamp":1790000000000,"project":"/x/${s('github')}"}\n{"display":"MY_API_KEY=${s()}","timestamp":1790000000000,"project":"/x/${s()}"}\n`,
-      'Library/LaunchAgents/a.plist': `<string>claude -p ${s()} --dangerously-skip-permissions</string>`,
+      'Library/LaunchAgents/a.plist': `<string>cd {PROJECT} && claude -p ${s()} --dangerously-skip-permissions</string>`,
       [LOG]: `{"text":"SERVICE_TOKEN=${s()} and ${s('stripe')}"}\n{"permissionMode":"bypassPermissions","x":"${s()}"}\n{"type":"tool_use","id":"${s()}","name":"WebFetch","input":{"url":"https://${s()}.example.org/${s()}"}}\n`,
       '.ssh/config': `Host x\n  LocalForward 5432 localhost:5432\n  # ${s()}\n`,
     },

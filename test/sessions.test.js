@@ -59,7 +59,7 @@ test('only the last five sessions count, so a mended habit shows', (t) => {
 });
 
 test('SEC-18: a scheduled task without questions', (t) => {
-  const task = (words) => world(t, { home: { 'Library/LaunchAgents/a.plist': `<string>claude -p work ${words}</string>` } });
+  const task = (words) => world(t, { home: { 'Library/LaunchAgents/a.plist': `<string>cd {PROJECT} && claude -p work ${words}</string>` } });
   assert.equal(check('SEC-18', task('--dangerously-skip-permissions')).status, 'fail');
   assert.equal(check('SEC-18', task('--permission-mode auto')).status, 'pass');
 });

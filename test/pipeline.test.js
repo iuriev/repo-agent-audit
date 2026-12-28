@@ -176,7 +176,10 @@ test('DEL-03: a key on this machine that opens the copies is a failure, any othe
 const ACTION = 'uses: anthropics/claude-code-action@v1\n        with:\n          claude_args: "--max-turns 5"';
 cases('FLEET-01', [
   ['nobody runs an agent, as far as is seen', {}, 'not checked'],
-  ['a task of this machine with no limits', {}, 'fail', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array>' }],
+  ['a task of this machine with no limits', {}, 'fail', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array><key>WorkingDirectory</key><string>{PROJECT}</string>' }],
+  ['a task of this machine for another project', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array><key>WorkingDirectory</key><string>{PROJECT}-other</string>' }],
+  ['a task of this machine that names no folder', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/claude</string>\n<string>-p</string><string>work</string></array>' }],
+  ['a task whose script goes into this project', {}, 'fail', { 'Library/LaunchAgents/a.plist': '<array><string>{PROJECT}/../home/night.sh</string></array>', 'night.sh': 'cd {PROJECT}\nclaude -p work\n' }],
   ['a task of this machine for something else', {}, 'not checked', { 'Library/LaunchAgents/a.plist': '<array><string>/bin/ls</string></array>' }],
   ['a run with no limits', { 'night.sh': 'claude -p "work"\n' }, 'fail'],
   ['only turns are limited', { 'night.sh': 'claude -p "work" --max-turns 9\n' }, 'fail'],

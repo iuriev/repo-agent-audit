@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { readdirSync, realpathSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import { Commands } from './commands.js';
 import { SKIPS_QUESTIONS } from './claude.js';
 import { readOwn } from './files.js';
@@ -191,21 +191,49 @@ function strangers(workflows, lock) {
   });
 }
 
-/** Tasks of this machine: launchd and cron. Only those that start an agent are kept. */
-function ownRuns(home) {
+/** Whether a task of the machine names the folder of this project: written whole, from the home folder, or through a link. */
+function namesProject(root, home) {
+  const real = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return null;
+    }
+  };
+  const whole = [...new Set([root, real(root)].filter(Boolean))];
+  const inside = (path) => whole.some((dir) => path === dir || path.startsWith(`${dir}/`));
+  const forms = whole.flatMap((path) => (path.startsWith(`${home}/`) ? [path, ...['~', '$HOME', '${HOME}'].map((start) => `${start}${path.slice(home.length)}`)] : [path]));
+  const written = (text) => forms.some((form) => text.split(form).slice(1).some((rest) => !/^[\w.-]/.test(rest)));
+  // A path through a link is another text for the same folder, so the folders that the task names are looked up.
+  const linked = (text) =>
+    (text.match(/(?:~|\$HOME|\$\{HOME\})?\/[\w./@+-]+/g) ?? []).slice(0, 500).some((word) => {
+      for (let path = word.replace(/^(?:~|\$HOME|\$\{HOME\})/, home); path.length > 1; path = dirname(path)) {
+        const found = real(path);
+        if (found) return inside(found);
+      }
+      return false;
+    });
+  return (text) => written(text) || linked(text);
+}
+
+/** Tasks of this machine: launchd and cron. Only those that start an agent and name the folder of this project are kept. */
+function ownRuns(home, root) {
+  const here = namesProject(root, home);
   const sources = [];
   const folder = join(home, 'Library/LaunchAgents');
   try {
     for (const name of readdirSync(folder).filter((file) => file.endsWith('.plist'))) {
       const words = [...(readOwn(join(folder, name)) ?? '').matchAll(/<string>([\s\S]*?)<\/string>/g)].map(([, word]) => word.replaceAll('&amp;', '&'));
       const scripts = words.flatMap((word) => word.match(/\/[\w./ -]*\.(?:sh|zsh|bash)\b/g) ?? []).map((path) => readOwn(path) ?? '');
-      sources.push({ file: `~/Library/LaunchAgents/${safeLabel(name)}`, text: [words.join(' ').replaceAll('\n', ' '), ...scripts].join('\n') });
+      const text = [words.join(' ').replaceAll('\n', ' '), ...scripts].join('\n');
+      if (here(text)) sources.push({ file: `~/Library/LaunchAgents/${safeLabel(name)}`, text });
     }
   } catch {
     // No such folder on this system.
   }
   const cron = spawnSync('crontab', ['-l'], { cwd: home, encoding: 'utf8', timeout: 5_000 });
-  if (cron.status === 0) sources.push({ file: 'crontab', text: cron.stdout });
+  // A line of cron is one task. The others are blanked, so that the line numbers stay true.
+  if (cron.status === 0) sources.push({ file: 'crontab', text: cron.stdout.split('\n').map((line) => (here(line) ? line : '')).join('\n') });
   return sources.flatMap(({ file, text }) => runsIn(text).map((run) => ({ file, ...run, ofThisMachine: true, line: file === 'crontab' ? run.line : null })));
 }
 
@@ -330,7 +358,7 @@ export function collectPipeline(project, home) {
     otherCi: files.filter((file) => OTHER_CI.test(file)),
     strangers: strangers(workflows, lock),
     installs: installs(files, read, workflows),
-    runs: [...agentRuns(workflows, files, read), ...(home ? ownRuns(home) : [])],
+    runs: [...agentRuns(workflows, files, read), ...(home ? ownRuns(home, project.root) : [])],
     instructions: files.filter((file) => INSTRUCTIONS.test(file) && (read(file) ?? '').trim().length > 0),
     ignoredInstructions: own ? everything.filter((file) => INSTRUCTIONS.test(file) && !own.has(file)) : [],
     projectSettingsShared: files.includes('.claude/settings.json'),

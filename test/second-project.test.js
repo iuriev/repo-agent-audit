@@ -1,6 +1,6 @@
 // What the first run on a second, different project got wrong (2026-12-26). Each case was a wrong or an unclear finding there.
 import assert from 'node:assert/strict';
-import { chmodSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { audit } from '../src/audit.js';
@@ -89,7 +89,9 @@ test('SEC-04: a sign-in that GitHub shows no such repository cannot write to it,
 test('a question that GitHub left open names the sign-in that asked', (t) => {
   const deploy = 'on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      ref:\n        required: true\njobs:\n  deploy:\n    steps:\n      - run: scp -r dist me@host:/srv\n';
   const result = withGh(t, gh([['owner', true, null]], {}), { '.github/workflows/deploy.yml': deploy });
-  for (const id of ['PIPE-03', 'PIPE-05']) assert.match(one(result, id).note, /asked as owner, the account that gh uses now, and that sign-in is shown no repository acme\/shop/, id);
+  for (const id of ['PIPE-03', 'PIPE-05']) assert.match(one(result, id).note, /asked as owner, the account that gh uses now, and that sign-in is shown no repository acme\/shop\. Its token names no rights of its own.*add acme\/shop to it at github\.com\/settings\/personal-access-tokens\. Or sign in with an account that reads it: gh auth login\. Then run again\.$/, id);
+  const two = withGh(t, gh([['owner', true, "'repo'"], ['other', false, "'repo'"]], {}), { '.github/workflows/deploy.yml': deploy });
+  assert.match(one(two, 'PIPE-03').note, /no repository acme\/shop\. Switch to an account that reads it: gh auth switch --user other\. Then run again\.$/);
   assert.match(one(result, 'DEL-02').detail.join(), /last started by hand is not known\. GitHub was asked as owner/);
 });
 
@@ -101,9 +103,32 @@ test('the plain report does not say that agents failed when none has read anythi
 });
 
 test('a task of this machine is said to be no part of the project', (t) => {
-  const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
+  const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>cd {PROJECT} && claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
   const dirs = world(t, { home: { 'Library/LaunchAgents/night.plist': plist } });
   for (const id of ['SEC-18', 'FLEET-01']) assert.match(check(id, dirs).detail.join(), /belongs to this machine, not to this project/, id);
+});
+
+test('a task of this machine for another folder is not shown here', (t) => {
+  const plist = '<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>cd ~/videos && claude -p "go" --dangerously-skip-permissions</string></array></dict></plist>\n';
+  const dirs = world(t, { home: { 'Library/LaunchAgents/night.plist': plist } });
+  assert.equal(check('SEC-18', dirs).status, 'pass');
+  assert.deepEqual([check('FLEET-01', dirs).status, check('FLEET-01', dirs).found], ['not checked', []]);
+});
+
+test('SEC-16 does not ask about the plugin that this audit runs from, whatever its version', (t) => {
+  const itself = join(import.meta.dirname, '..');
+  const dirs = world(t, { home: { '.claude/settings.json': { enabledPlugins: { 'audit@market': true, 'helper@market': true } }, 'copy/hooks/hooks.json': { hooks: { SessionStart: [] } } } });
+  const at = (commit) => {
+    writeFileSync(join(dirs.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'audit@market': [{ installPath: itself, gitCommitSha: commit, version: commit }], 'helper@market': [{ installPath: join(dirs.home, 'copy'), version: '1.0.0' }] } }));
+    return check('SEC-16', dirs);
+  };
+  mkdirSync(join(dirs.home, '.claude/plugins'));
+  const first = at('aaaa');
+  assert.deepEqual(first.found, ['~/.claude/settings.json  helper@market 1.0.0']);
+  assert.match(first.detail.join(), /audit@market: this audit runs from it/);
+  assert.equal(at('bbbb').evidence, first.evidence);
+  writeFileSync(join(dirs.home, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'audit@market': true } }));
+  assert.deepEqual([at('cccc').status, at('cccc').note], ['pass', 'audit@market: this audit runs from it, so it is not asked about']);
 });
 
 test('one line of a failure can be left on purpose while the others stay open', (t) => {
