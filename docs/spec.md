@@ -149,13 +149,13 @@ when nothing more can be seen: listed apart with its step, nobody is asked, and 
 | SEC-15 | an MCP server is installed without a fixed version, or every project server is trusted | S+M | 2 |
 | SEC-16 | a plugin or skill does something dangerous | S+M+Q | 2 |
 | SEC-17 | a session, which can always read untrusted text, can reach keys or production | M | 2 |
-| SEC-18 | permission questions are switched off outside a container | S+M+Q | 1 |
+| SEC-18 | permission questions are switched off outside a container | S+M | 1 |
 | SEC-19 | dependencies may run install scripts that nobody listed | S | 2 |
 
 Session logs of Claude Code (`--machine`) can prove a failure of SEC-12, SEC-17 and SEC-18: which sessions of this
 project read the web or mail, and which ran without permission questions. Only the last 5 sessions count, so that
-somebody who has mended a habit is not judged by last month. When none of these 5 ran without questions, SEC-18
-passes. SEC-12 and SEC-17 ask
+somebody who has mended a habit is not judged by last month. When none of them ran without questions, SEC-18
+passes, and nobody is asked: that the warning of the mode was accepted once starts nothing, it is only noted. SEC-12 and SEC-17 ask
 nobody (owner's decision, 2026-12-28): the question "where do agents run that read text from outside" was answered
 "nowhere" by people whose agents search the web daily, and an answer is no proof. A sandbox that is off is no
 failure by itself, so that a small thing does not hold a level (owner's decision, the same day): SEC-12 fails only

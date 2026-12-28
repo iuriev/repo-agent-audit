@@ -148,7 +148,7 @@ cases('SEC-18', [
   ['the other flag', { project: { 'package.json': { scripts: { a: 'claude --permission-mode bypassPermissions' } } } }, 'fail'],
   ['another mode', { project: { 'run.sh': 'claude --permission-mode auto\n' } }, 'pass'],
   ['a comment about it', { project: { 'run.sh': '# never --dangerously-skip-permissions\n' } }, 'pass'],
-  ['the warning was accepted once', { home: { '.claude/settings.json': { skipDangerousModePermissionPrompt: true } } }, 'not checked'],
+  ['the warning was accepted once', { home: { '.claude/settings.json': { skipDangerousModePermissionPrompt: true } } }, 'pass'],
 ]);
 
 const lock = { packages: { '': {}, 'node_modules/esbuild': { hasInstallScript: true } } };

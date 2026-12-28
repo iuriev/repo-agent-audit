@@ -490,9 +490,10 @@ export const security = [
       if (seen) found.push('the session logs of this project  sessions ran without questions');
       const elsewhere = ownRuns(facts).some((run) => run.withoutQuestions) ? [OF_THE_MACHINE] : [];
       if (found.length > 0) return withDetail(fail(found), [...(seen ? [ofSessions(sessions.withoutQuestions, sessions)] : []), ...elsewhere]);
-      if (sessions?.total >= LATEST && !facts.machine.container) return clean(facts, `none of the last ${sessions.total} sessions of this project ran without questions`);
-      const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning was accepted once`);
-      return accepted.length > 0 ? question('Only you know: do you still start sessions in this mode outside a container?', accepted) : clean(facts);
+      // That the warning of this mode was accepted once is a trace of the past, not a habit: the logs show the habit.
+      const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning of this mode was accepted once: that alone starts nothing`);
+      const result = clean(facts, sessions?.total > 0 && !facts.machine.container ? `none of the last ${sessions.total} session${sessions.total === 1 ? '' : 's'} of this project ran without questions` : undefined);
+      return result.status === 'pass' ? withDetail(result, accepted) : result;
     },
   },
   {

@@ -37,10 +37,6 @@ export const QUESTIONS = {
     text: 'Agents could not settle this by reading. Does one of these plugins or skills do something that you would not allow?',
     options: [choice('harmless', 'pass', 'No, I know what they run'), choice('dangerous', 'fail', 'Yes, or nobody can tell')],
   },
-  'SEC-18': {
-    text: 'Do you still start sessions without permission questions outside a container?',
-    options: [choice('no', 'pass', 'No'), choice('yes', 'fail', 'Yes, sometimes')],
-  },
   'ISO-02': {
     read: 'Find where each development server gets its port. Is it fixed in the code or read from a variable, and does the server stop or move to another port when it is busy? Vite, for example, moves unless strictPort is true.',
     text: 'What happens when the port of the development server is busy?',
