@@ -35,7 +35,7 @@ only what they can answer at once or after a look at one page.
      session logs, Claude Code settings) and GitHub. Options: `--machine --github --try-write`;
    - "Only the project": no options.
    Say that values of keys are never shown, only their names and places, and that GitHub is asked once with each
-   saved token whether it may write: the request holds nothing, so nothing can change in the repository. Say too
+   saved token whether it may write, once for each repository in the folder: the request holds nothing, so nothing can change in the repository. Say too
    that the list of scheduled tasks of their Claude account is read, to see whether one works in this project:
    only such a task is named, and no prompt is shown.
    **The scheduled tasks**, only after "Everything": load the tool with ToolSearch, query `select:RemoteTrigger`,
@@ -115,6 +115,16 @@ only what they can answer at once or after a look at one page.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not
    have. Offer to pull and scan again, and do not pull by yourself.
 
+   **Several repositories.** When `repositories` is there, the folder holds repositories of their own, and each was read.
+   Say so in one sentence at the top: how many, that the worst one counts for a level, and which were not read
+   (`skipped`: copies and foreign programs), when there are any. An entry with `repositories` says where it fails (`fail`)
+   and where it is not known (`open`): name how many repositories and which, and never write "the project" for what only
+   some of them have. When a failure is in many, propose one way that mends all, and say with which to begin: one that
+   deploys to production. A question about the token of GitHub names these repositories too, not the outer folder.
+   A long result says nothing twice: `improve` then has only the `id`, and what it means stands in `open`; an entry of
+   `open` without `found` has it in `toRead`, as `start` and `note`.
+   When `behind` of `repositories` has names, say that these folders are behind GitHub.
+
    **1. The state now.** No advice in this part. Begin with one sentence that counts what follows: how many
    serious failures, how many worth mending, how many things the owner has to check. Then one table with a row for each of the five directions and three
    columns:
@@ -122,6 +132,8 @@ only what they can answer at once or after a look at one page.
    - the level with its colour mark, written `🔴 0/2`, `🟡 1/2` or `🟢 2/2`, exactly so and nothing else in that
      cell, so that it never breaks into two lines. When `yoursToCheck` of the direction is not zero, 2 of 2 is
      written `🟡 2/2`: yellow, because a part of it nobody has seen;
+   - when `applied` of the direction is 0, the level is written `⚪ —`, and the why says that nothing here can be judged:
+     there is, for example, no deploy. It is neither good nor bad, and part 4 does not name it;
    - **why**: one short sentence that names what holds the direction at this level, from `improve` of that
      direction, with the names the scanner gave. It says what is, not what to do. When `yoursToCheck` is not zero,
      say that something is left for the owner to check. Never call such a level fully proven.

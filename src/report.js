@@ -25,26 +25,52 @@ function mended(results) {
 }
 
 /** For Claude: everything it has to say or ask, short enough to arrive whole in one answer of its shell. */
-export function toBrief({ levels, results, looked, behind, tried }, shown = 12) {
+export function toBrief(result) {
+  // The shell of Claude cuts a long answer off, and a part of a report is worse than fewer examples in each line.
+  let text;
+  for (const [shown, lean] of [[12], [8], [5], [5, true], [3, true], [2, true]]) {
+    text = JSON.stringify(lean ? withoutRepeats(brief(result, shown)) : brief(result, shown));
+    if (text.length < WHOLE) break;
+  }
+  return text;
+}
+
+const WHOLE = 25_000;
+
+/** What stands in two places is left in one: the step of a check in its entry, the finding that agents read in `toRead`. */
+function withoutRepeats(all) {
+  const read = new Set(all.toRead.map(({ id }) => id));
+  return {
+    ...all,
+    improve: Object.fromEntries(Object.entries(all.improve).map(([direction, held]) => [direction, held.map(({ id, status }) => ({ id, status }))])),
+    open: all.open.map(({ found, note, detail, ...entry }) => (read.has(entry.id) ? entry : { ...entry, found, note, detail })),
+  };
+}
+
+/** Which repositories fail or are open is named; of the others it is enough how many they are. */
+const inShort = (where) => where && { fail: where.fail, open: where.open, yours: where.yours.length, pass: where.pass.length, none: where.none.length };
+
+function brief({ levels, results, looked, behind, tried, repositories }, shown) {
   const cut = (found) => (found.length > shown ? [...found.slice(0, shown), `and ${found.length - shown} more`] : found);
   const quiet = (r) => ['pass', 'not applicable'].includes(r.status);
-  return JSON.stringify({
+  return {
     looked,
     behind: behind || undefined,
+    repositories,
     levels,
     improve: holding(results, levels),
     afterMending: mended(results).all,
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
-    yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step }) => ({ id, direction, title, why, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
-    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead, apart, seen }) => ({
-      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading, apart, seen,
+    yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step, repositories: where }) => ({ id, direction, title, why, repositories: inShort(where), found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
+    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead, apart, seen, repositories: where }) => ({
+      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading, apart, seen, repositories: inShort(where),
     })),
     worthALook: results.filter((r) => r.look).map(({ id, look }) => ({ id, ...look })),
-    settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note, look }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: look ? undefined : note ?? undefined } : {}) })),
+    settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note, look, repositories: where }) => ({ id, status, owner, reading, repositories: inShort(where), ...(status === 'pass' ? { direction, title, note: look ? undefined : note ?? undefined } : {}) })),
     canTry: results.flatMap((r) => r.canTry),
     tried,
     toRead: results.filter((r) => r.toRead).map(({ id, evidence, found, detail, note, question, toRead, traits }) => ({ id, evidence, start: cut([...found, ...detail]), note, question: question.ask ?? question.text, options: question.options, lookFor: toRead, traits })),
-  });
+  };
 }
 
 /** What agents can read in the code is not asked of the owner: a word is no proof of what the code does. Only the step stays. */
@@ -52,14 +78,19 @@ const unasked = (question) => (question?.step ? { step: question.step } : undefi
 
 const readBy = ({ reading }) => `Two agents read it in the code (${reading.places.join(', ')}): ${reading.text}`;
 
-export function toText({ levels, results, looked, behind, tried }, shown = 12) {
+export function toText({ levels, results, looked, behind, tried, repositories }, shown = 12) {
   const lines = ['What an AI agent could break here', ''];
   for (const direction of DIRECTIONS) {
-    const { proven, possible, saidByOwner, readInCode, yoursToCheck } = levels[direction];
-    lines.push(`  ${MARK[proven]} ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}${yoursToCheck > 0 ? `   ${yoursToCheck} yours to check, not counted` : ''}`);
+    const { proven, possible, saidByOwner, readInCode, yoursToCheck, applied } = levels[direction];
+    lines.push(`  ${applied === 0 ? '⚪' : MARK[proven]} ${direction.padEnd(10)} proven ${proven}, possible ${possible}   (highest assessed: ${MAX_LEVEL})${saidByOwner > 0 ? `   ${saidByOwner} said by the owner` : ''}${readInCode > 0 ? `   ${readInCode} read in the code by agents` : ''}${yoursToCheck > 0 ? `   ${yoursToCheck} yours to check, not counted` : ''}`);
     lines.push(`                ${LEGEND[direction].asks} Now: ${LEGEND[direction].levels[proven]}.${proven < MAX_LEVEL ? ` Level ${proven + 1}: ${LEGEND[direction].levels[proven + 1]}.` : ''}`);
   }
   lines.push('', `  ${HOW_TO_READ}`);
+  if (Object.values(levels).some((level) => level.applied === 0)) lines.push('  ⚪ means that no check of this direction applies here: it is neither good nor bad.');
+  if (repositories) {
+    lines.push('', `This folder holds ${repositories.read.length} more repositor${repositories.read.length === 1 ? 'y' : 'ies'}: ${repositories.read.join(', ')}. Each was read, and the worst one counts.`);
+    if (repositories.skipped.length > 0) lines.push(`Not read, as copies or foreign programs: ${repositories.skipped.join(', ')}`);
+  }
   const list = (items) => {
     for (const item of items.slice(0, shown)) lines.push(`      ${item}`);
     if (items.length > shown) lines.push(`      and ${items.length - shown} more, see --json`);
@@ -83,6 +114,7 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
     said(r);
     list(r.found);
     list(r.detail);
+    if (r.repositories) lines.push(`    Fails in ${r.repositories.fail.length}: ${r.repositories.fail.join(', ')}`);
     lines.push(`    Why:  ${r.why}`, `    Next: ${r.next}`);
     if (r.note) lines.push(`    Note: ${r.note}`);
   }

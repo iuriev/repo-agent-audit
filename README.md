@@ -70,6 +70,8 @@ gap and never turns a failure into a pass.
 
 ## What it cannot see
 
+- In a folder that holds several repositories each of them is read, but the session logs are only those of the outer
+  folder. Sessions that were started within one of them show in an audit of that folder.
 - A key of an unknown format written into code. In env files, settings, shell profiles and PHP settings files
   (`wp-config.php`) it is found by its name.
 - A dump of a database lying in the project: it may hold users and their passwords, and is not reported.

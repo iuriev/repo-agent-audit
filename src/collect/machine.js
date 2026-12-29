@@ -211,6 +211,9 @@ function traces(home, root) {
   return { seen: [...seen.values()], unread, sessions: sessions.facts() };
 }
 
+/** What a repository inside the project needs of the machine. The logs and keys are read once, for the whole project. */
+export const machineAlone = (home) => ({ sshKeys: [], hosts: [], hostKeys: [], credentialFiles: credentialFiles(home), cloudFolders: cloudFolders(readOwn(join(home, '.config/rclone/rclone.conf')) ?? ''), traces: { seen: [], sessions: null } });
+
 export function collectMachine(home, root) {
   const bypassProfiles = PROFILES.flatMap((name) =>
     (readOwn(join(home, name)) ?? '').split('\n').flatMap((line, i) => (/^\s*#/.test(line) || !SKIPS_QUESTIONS.test(line) ? [] : [{ file: `~/${name}`, line: i + 1 }])),

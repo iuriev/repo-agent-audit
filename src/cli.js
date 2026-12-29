@@ -7,6 +7,7 @@ import { DIRECTIONS, audit } from './audit.js';
 import { pluginFolders } from './collect/claude.js';
 import { parseCloudTasks } from './collect/cloud.js';
 import { Project } from './collect/files.js';
+import { readParts } from './part.js';
 import { Reader } from './collect/reader.js';
 import { TRYABLE, tryKeys } from './try.js';
 import { toBrief, toText } from './report.js';
@@ -104,7 +105,8 @@ async function main() {
   }
   let result;
   try {
-    result = audit({ root, cloudTasks, answers, readings, tried, home: homedir(), machine: values.machine, github: values.github, tryWrite: values['try-write'] });
+    const look = { root, cloudTasks, home: homedir(), machine: values.machine, github: values.github, tryWrite: values['try-write'] };
+    result = audit({ ...look, answers, readings, tried, parts: await readParts(look) });
   } catch {
     process.stderr.write('Cannot open this folder.\n');
     return 2;

@@ -1,5 +1,6 @@
 // Which files use a key, which server the project speaks of, and where it is hosted: names that make a finding concrete.
-import { isEnvFile, ownFiles } from './git.js';
+import { isEnvFile } from './git.js';
+import { ownOfAll } from './repositories.js';
 
 const NOT_CODE = /(?:\.(?:mdx?|txt|lock|csv|svg|snap|diff|patch|log|orig|rej)|(?:^|[/.])(?:test|spec)\.\w+|\.example)$|(?:^|\/)(?:tests?|__tests__|fixtures|openspec|\.github)\//;
 const LOGIN = /\b(?:ssh|scp|rsync)\b[^\n]*?\b([\w-]+)@([A-Za-z0-9][\w.-]*)/g;
@@ -18,7 +19,7 @@ export function collectMentions(project, names, hosts, sshKeys, hostKeys = []) {
   // A project may write the address where the owner's settings have a name.
   const nameOf = (host) => (hosts.includes(host) ? host : hostKeys.find((known) => known.addresses.includes(host.replace(/\.$/, '')))?.name);
   // What git ignores is not the project's own: reviews, reports and other leftovers would be named as users of a key.
-  const own = ownFiles(project.root);
+  const own = ownOfAll(project);
   const uses = Object.fromEntries(names.map((name) => [name, []]));
   const keyUses = Object.fromEntries(sshKeys.map((name) => [name, []]));
   const servers = new Map();

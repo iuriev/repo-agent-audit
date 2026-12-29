@@ -20,6 +20,7 @@ export class Project {
 
   #walk() {
     const files = [];
+    const repositories = [];
     const notes = { tooLarge: 0, unreadable: 0, truncated: false, left: [] };
     const queue = [this.root];
     while (queue.length > 0) {
@@ -33,15 +34,16 @@ export class Project {
       }
       for (const entry of entries) {
         const path = join(dir, entry.name);
+        if (entry.name === '.git' && dir !== this.root) repositories.push(relative(this.root, dir).split(sep).join('/'));
         if (entry.isDirectory()) {
           if (!SKIPPED_DIRS.has(entry.name)) queue.push(path);
         } else if (entry.isFile()) {
-          if (files.length >= MAX_FILES) return { files, notes: { ...notes, truncated: true } };
+          if (files.length >= MAX_FILES) return { files, repositories: repositories.sort(), notes: { ...notes, truncated: true } };
           files.push(relative(this.root, path).split(sep).join('/'));
         }
       }
     }
-    return { files: files.sort(), notes };
+    return { files: files.sort(), repositories: repositories.sort(), notes };
   }
 
   /** The text, or null when there is no such plain file inside the project. Throws 'TOO_LARGE'. */

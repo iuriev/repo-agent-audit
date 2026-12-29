@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { evidenceOf } from './answers.js';
 import { isolation } from './checks/isolation.js';
 import { rest } from './checks/pipeline.js';
@@ -6,16 +7,18 @@ import { collectClaude, pluginFolders } from './collect/claude.js';
 import { cloudTasksHere } from './collect/cloud.js';
 import { collectMentions } from './collect/mentions.js';
 import { Project } from './collect/files.js';
-import { collectGit, commitsBehind, isEnvFile, localOnly } from './collect/git.js';
+import { collectGit, commitsBehind, hasRemote, isEnvFile, localOnly } from './collect/git.js';
 import { collectGitHub } from './collect/github.js';
 import { collectIsolation } from './collect/isolation.js';
-import { collectMachine } from './collect/machine.js';
+import { collectMachine, machineAlone } from './collect/machine.js';
 import { collectPipeline } from './collect/pipeline.js';
 import { collectProject } from './collect/project.js';
 import { accessOf, collectProtection, hostingBuilds, lastRuns, remoteWorkflows, repositoryHere, seesRepository, tokenOf, tokenWrites } from './collect/protection.js';
 import { Reader } from './collect/reader.js';
+import { repositoriesIn, repositoryOfFile } from './collect/repositories.js';
 import { withoutTokens } from './collect/secrets.js';
 import { levelsOf } from './levels.js';
+import { OF_REPOSITORY, merged } from './merge.js';
 import { printable } from './printable.js';
 import { QUESTIONS } from './questions.js';
 
@@ -100,14 +103,22 @@ function withOwner(result, given, reader) {
   return { ...result, status, evidence, question, toRead, traits, owner, reading: reading?.shown };
 }
 
-/** `answers`, `readings` and `tried` are what this run was told. Nothing is read from an earlier one, and nothing is kept. */
-export function audit({ root, home, machine = false, github = false, tryWrite = false, cloudTasks = null, answers = [], readings = [], tried = new Map() }) {
-  const project = new Project(root);
+/** A key file is only on this machine when the repository that it lies in says so. */
+function localOnlyIn(project, files) {
+  const byRepository = Map.groupBy(files, (file) => repositoryOfFile(project, file));
+  return new Set([...byRepository].flatMap(([name, own]) => {
+    const start = name ? `${name}/` : '';
+    return [...localOnly(join(project.root, name), own.map((file) => file.slice(start.length)))].map((file) => start + file);
+  }));
+}
+
+/** Everything the checks may ask for, collected when the first one asks. `inside`: a repository within the project. */
+function factsOf({ project, home, machine, github, tryWrite, cloudTasks, tried, inside = false }) {
   const facts = lazyFacts({
     project: () => collectProject(project),
     mentions: () => collectMentions(project, [...new Set([...facts.project.keys.filter((key) => isEnvFile(key.file)), ...(facts.machine?.traces.seen ?? [])].map((key) => key.name).filter((name) => /^\w+$/.test(name)))], facts.machine?.hosts ?? [], (facts.machine?.sshKeys ?? []).map((key) => key.name), facts.machine?.hostKeys ?? []),
     git: () => collectGit(project.root),
-    localKeyFiles: () => localOnly(project.root, [...new Set(facts.project.keys.map((key) => key.file))]),
+    localKeyFiles: () => localOnlyIn(project, [...new Set(facts.project.keys.map((key) => key.file))]),
     claude: () => collectClaude(project, machine ? home : null),
     isolation: () => collectIsolation(project, machine),
     pipeline: () => collectPipeline(project, machine ? home : null),
@@ -119,7 +130,7 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     hostingBuilds: () => (machine && github ? hostingBuilds(project.root, home) : null),
     tried: () => tried,
     looked: () => ({ machine, github: machine && github }),
-    machine: () => (machine ? collectMachine(home, project.root) : null),
+    machine: () => (machine ? (inside ? machineAlone(home) : collectMachine(home, project.root)) : null),
     github: () => {
       if (!machine || !github) return null;
       const found = collectGitHub(home);
@@ -138,15 +149,43 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
       };
     },
   });
+  return facts;
+}
+
+function resultOf({ run }, facts) {
+  try {
+    return run(facts);
+  } catch (error) {
+    return { status: 'not checked', found: [], note: error instanceof NotCollected ? `Could not read this part: ${error.message}.` : 'The check itself broke.' };
+  }
+}
+
+const CHECKS = [...security, ...isolation, ...rest];
+
+export const repositoriesOf = (root) => repositoriesIn(new Project(root)).names;
+
+/** What one repository inside the project answers for itself. */
+export function partOf({ root, name, home, machine = false, github = false, tryWrite = false, cloudTasks = null }) {
+  const project = new Project(join(new Project(root).root, name));
+  const facts = factsOf({ project, home, machine, github, tryWrite, cloudTasks, tried: new Map(), inside: true });
+  return { behind: commitsBehind(project.root), results: Object.fromEntries(CHECKS.filter(({ id }) => OF_REPOSITORY.has(id)).map((check) => [check.id, resultOf(check, facts)])) };
+}
+
+/**
+ * `answers`, `readings` and `tried` are what this run was told. Nothing is read from an earlier one, and nothing is kept.
+ * `parts` are the repositories inside that were read already (src/part.js); one that is missing is read here.
+ */
+export function audit({ root, home, machine = false, github = false, tryWrite = false, cloudTasks = null, answers = [], readings = [], tried = new Map(), parts = new Map() }) {
+  const project = new Project(root);
+  const facts = factsOf({ project, home, machine, github, tryWrite, cloudTasks, tried });
+  const { names, skipped } = repositoriesIn(project);
+  const inner = names.map((name) => ({ name, ...(parts.get(name) ?? partOf({ root, name, home, machine, github, tryWrite, cloudTasks })) }));
+  const hasAddress = inner.length > 0 && hasRemote(project.root);
   let reader;
-  const results = [...security, ...isolation, ...rest].map(({ run, ...check }) => {
-    let result;
-    try {
-      result = run(facts);
-    } catch (error) {
-      result = { status: 'not checked', found: [], note: error instanceof NotCollected ? `Could not read this part: ${error.message}.` : 'The check itself broke.' };
-    }
-    const shown = { ...check, next: result.nextToo ? `${check.next} ${result.nextToo}` : check.next, look: result.look ? { ...result.look, what: outgoing(result.look.what), seen: result.look.seen.map(outgoing) } : undefined, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable, step: result.step ?? undefined };
+  const results = CHECKS.map(({ run, ...check }) => {
+    let result = resultOf({ run }, facts);
+    if (inner.length > 0 && OF_REPOSITORY.has(check.id)) result = merged(project.root, check.id, [{ name: '', result, repository: hasAddress }, ...inner.map((part) => ({ name: part.name, result: part.results[check.id] }))]);
+    const shown = { ...check, next: result.nextToo ? `${check.next} ${result.nextToo}` : check.next, look: result.look ? { ...result.look, what: outgoing(result.look.what), seen: result.look.seen.map(outgoing) } : undefined, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable, step: result.step ?? undefined, repositories: result.repositories };
     const { askable, basis, ...complete } = withOwner(shown, { answers, readings }, () => (reader ??= new Reader(project, () => (machine ? pluginFolders(project, home) : []))));
     return complete;
   });
@@ -155,7 +194,8 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     schemaVersion: SCHEMA_VERSION,
     looked: { project: true, machine, github: machine && github },
     behind: commitsBehind(project.root),
-    levels: Object.fromEntries(DIRECTIONS.map((direction) => [direction, { ...levelsOf(counted(direction)), saidByOwner: counted(direction).filter((r) => r.owner && !r.reading).length, readInCode: counted(direction).filter((r) => r.reading).length, yoursToCheck: counted(direction).filter((r) => r.status === 'yours to check').length }])),
+    repositories: names.length + skipped.length > 0 ? { read: names, skipped, behind: inner.filter((part) => part.behind > 0).map((part) => part.name) } : undefined,
+    levels: Object.fromEntries(DIRECTIONS.map((direction) => [direction, { ...levelsOf(counted(direction)), saidByOwner: counted(direction).filter((r) => r.owner && !r.reading).length, readInCode: counted(direction).filter((r) => r.reading).length, yoursToCheck: counted(direction).filter((r) => r.status === 'yours to check').length, applied: counted(direction).filter((r) => r.status !== 'not applicable').length }])),
     tried: tried.size > 0 ? [...tried].map(([code, state]) => `${code}=${state}`) : undefined,
     results,
   };

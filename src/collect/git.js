@@ -34,6 +34,14 @@ export function commitsBehind(root) {
   }
 }
 
+export function hasRemote(root) {
+  try {
+    return git(root, ['remote']).trim() !== '';
+  } catch {
+    return false;
+  }
+}
+
 function insideRepository(dir) {
   return existsSync(join(dir, '.git')) || (dirname(dir) !== dir && insideRepository(dirname(dir)));
 }

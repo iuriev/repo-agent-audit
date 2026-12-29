@@ -58,7 +58,7 @@ test('the levels count answers and say how many', (t) => {
   const dirs = world(t, { project: { 'vercel.json': '{}' } });
   const { levels } = audit({ ...dirs, machine: true, answers: say('DEL-01', 'from-git', dirs) });
   // The rollback of a hosting service cannot be seen to have been tried: it holds no level, and the level says so.
-  assert.deepEqual(levels.delivery, { proven: 2, possible: 2, saidByOwner: 1, readInCode: 0, yoursToCheck: 1 });
+  assert.deepEqual(levels.delivery, { proven: 2, possible: 2, saidByOwner: 1, readInCode: 0, yoursToCheck: 1, applied: 2 });
   assert.equal(audit({ ...dirs, machine: true }).levels.delivery.proven, 0);
 });
 

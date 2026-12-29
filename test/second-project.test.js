@@ -53,7 +53,7 @@ test('SEC-01: a key that only this machine holds does not hold level 1, one that
     return [check('SEC-01', dirs), check('SEC-17', dirs, { machine: true })];
   };
   const [local, reach] = at('.dev.vars\n');
-  assert.deepEqual([local.status, local.note, local.detail], ['pass', '1 filled key lies only in local files that git ignores and never held: SEC-17 weighs them', ['.dev.vars:1  API_KEY', 'API_KEY  no program here uses it: the line can probably go']]);
+  assert.deepEqual([local.status, local.note, local.detail], ['pass', '1 filled key lies only in local files that git ignores and never held: SEC-17 weighs them', ['.dev.vars:1  API_KEY', 'API_KEY  no program here was seen to use it. A name can be put together in the code, so ask who set it before the line goes']]);
   assert.deepEqual([reach.status, reach.level, reach.detail], ['fail', 2, ['.dev.vars:1  API_KEY']]);
   assert.equal(at('\n')[0].status, 'fail', 'git does not ignore it');
   assert.equal(at('.dev.vars\n', true)[0].status, 'fail', 'git held it once');

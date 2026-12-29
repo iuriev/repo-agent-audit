@@ -76,7 +76,7 @@ function usesOf(facts, names) {
   }
   return names.filter((name) => uses[name]).map((name) => {
     const files = uses[name];
-    if (files.length === 0) return `${name}  no program here uses it: the line can probably go`;
+    if (files.length === 0) return `${name}  no program here was seen to use it. A name can be put together in the code, so ask who set it before the line goes`;
     return `${name}  used by ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
   });
 }

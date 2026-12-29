@@ -82,6 +82,17 @@ It is not a code-quality score. A linter config or a README badge does not raise
    proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
    hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.
 
+## Several repositories in one folder
+
+A folder may hold repositories of their own (owner's decision, 2026-12-29: a folder with 19 of them was called good,
+although 13 deployed without checks, because only the outer git was asked). Every repository inside is read for the
+checks that belong to a repository (`src/merge.js` names them), and the worst one counts. The other checks look at
+the whole folder or at the machine and run once. The result says in which repositories a check fails, is open or
+holds. A second working tree, a clone with the same address and a foreign program (`vendor`, `examples`, folders with a dot) are not read,
+and the last two are named. Session logs are those of the outer folder: a session that was started within one of the
+repositories is not seen, so an audit of that folder is needed for it. The repositories are read at the same time, each
+in a thread. A direction to which no check applies is shown as ⚪, neither good nor bad. That no program was seen to use a key is no reason to delete it.
+
 ## Results
 
 | Result | Meaning |

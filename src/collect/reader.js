@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { printable } from '../printable.js';
 import { Project } from './files.js';
-import { isEnvFile, ownFiles } from './git.js';
+import { isEnvFile } from './git.js';
+import { ownOfAll } from './repositories.js';
 import { findTokens, mayHoldKey, withoutRandom } from './secrets.js';
 
 const EXAMPLE = /\.(?:example|sample|template|dist)$/;
@@ -23,7 +24,7 @@ export class Reader {
   constructor(project, findPlugins = () => []) {
     this.project = project;
     this.findPlugins = findPlugins;
-    const own = ownFiles(project.root);
+    const own = ownOfAll(project);
     this.files = project.walk().files.filter((file) => (!own || own.has(file)) && readable(file));
   }
 

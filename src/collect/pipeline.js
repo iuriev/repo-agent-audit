@@ -4,7 +4,7 @@ import { dirname, join, posix } from 'node:path';
 import { Commands } from './commands.js';
 import { SKIPS_QUESTIONS } from './claude.js';
 import { readOwn } from './files.js';
-import { ownFiles } from './git.js';
+import { ownOf } from './repositories.js';
 import { isSecretName, safeKeyName, safeLabel } from './secrets.js';
 import { LINES, parseYaml } from './yaml.js';
 
@@ -334,7 +334,7 @@ function productionEnv(files, read) {
 
 export function collectPipeline(project, home) {
   const { files: everything, notes } = project.walk();
-  const own = ownFiles(project.root);
+  const own = ownOf(project);
   const files = own ? everything.filter((file) => own.has(file)) : everything;
   const commands = new Commands(project, files);
   const { read } = commands;
@@ -360,7 +360,7 @@ export function collectPipeline(project, home) {
   const pushed = deployWorkflows.filter((w) => 'push' in w.events && !(isMap(w.events.push) && 'tags' in w.events.push && !('branches' in w.events.push)));
   const scripts = [...commands.packages].flatMap(([dir, { scripts: own }]) => [...own].map(([name, text]) => [name, text, dir]));
   const byHand = scripts.filter(([name, text, dir]) => /deploy|release|publish/i.test(name) && commands.explain(text, 0, dir).deploys).map(([name]) => safeLabel(name));
-  const backups = files.filter((file) => /^(?:.*[_.-])?(?:backup|restore|pg_dump)|^backups?\//i.test(file.split('/').slice(/(?:^|\/)backups?\/[^/]+$/i.test(file) ? -2 : -1).join('/')) && /\.(?:md|sh|ya?ml|service|timer|[cm]?[jt]s|py)$/.test(file) && !COPY.test(file) && !/(?:^|\/)(?:changes|archive|node_modules)\//.test(file));
+  const backups = files.filter((file) => /^(?:.*[_.-])?(?:backup|restore|pg_dump)|^backups?\//i.test(file.split('/').slice(/(?:^|\/)backups?\/[^/]+$/i.test(file) ? -2 : -1).join('/')) && /\.(?:md|sh|ya?ml|service|timer|[cm]?[jt]s|py)$/.test(file) && !COPY.test(file) && !/(?:^|\/)(?:changes|archive|node_modules)\/|\.(?:test|spec)\.\w+$/.test(file));
   return {
     truncated: notes.truncated,
     workflows: workflows.map((w) => w.file),

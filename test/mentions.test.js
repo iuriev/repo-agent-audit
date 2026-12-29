@@ -17,7 +17,7 @@ test('a question about the server names it and its hosting', (t) => {
 test('a key says what it is for, or that nothing uses it', (t) => {
   const env = `API_KEY=${bait.plain('one')}\nOLD_API_KEY=${bait.plain('two')}\n`;
   const project = { '.env': env, '.claude/worktrees/x/src/mail.js': 'API_KEY', 'src/mail.js': 'send(process.env.API_KEY);\n', 'src/mail.test.js': 'OLD_API_KEY\n', 'README.md': 'Set OLD_API_KEY\n' };
-  assert.deepEqual(check('SEC-01', world(t, { project })).detail, ['API_KEY  used by src/mail.js', 'OLD_API_KEY  no program here uses it: the line can probably go']);
+  assert.deepEqual(check('SEC-01', world(t, { project })).detail, ['API_KEY  used by src/mail.js', 'OLD_API_KEY  no program here was seen to use it. A name can be put together in the code, so ask who set it before the line goes']);
 });
 
 test('an SSH key without a passphrase says which program uses it', (t) => {

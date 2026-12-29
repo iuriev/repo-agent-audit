@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 import { parseJson } from './files.js';
-import { isEnvFile, ownFiles, worktrees } from './git.js';
+import { isEnvFile, worktrees } from './git.js';
+import { ownOf, repositoryOfFile } from './repositories.js';
 import { sameValues } from './secrets.js';
 
 const TEST = /(?:^|\/)(?:tests?|__tests__|e2e|fixtures)\/|\.(?:test|spec)\.\w+$/;
@@ -122,8 +123,8 @@ function comparedTrees(project, files) {
 export function collectIsolation(project, machine) {
   const { files: everything, notes } = project.walk();
   // Generated copies of the project (sandboxes, other working trees) are ignored by git and are not its own.
-  const own = ownFiles(project.root);
-  const files = own ? everything.filter((file) => own.has(file) || isEnvFile(file) || file === '.claude/settings.local.json') : everything;
+  const own = ownOf(project);
+  const files = own ? everything.filter((file) => own.has(file) || ((isEnvFile(file) || file === '.claude/settings.local.json') && repositoryOfFile(project, file) === '')) : everything;
   const read = (file) => {
     try {
       return project.read(file);
