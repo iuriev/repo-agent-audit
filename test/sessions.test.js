@@ -39,7 +39,7 @@ test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) 
   logs(dirs, { 'a.jsonl': [mode('bypassPermissions')], 'a/subagents/b.jsonl': [tool('WebFetch', { url: 'https://example.org' })], 'c.jsonl': [mode('auto')] });
   const result = check('SEC-18', dirs);
   assert.equal(result.status, 'fail');
-  assert.match(result.detail[0], /^1 of the last 2 sessions, the latest ended on \d{4}-\d\d-\d\d at \d\d:\d\d$/);
+  assert.match(result.detail[0], /^1 of the last 2 sessions, the latest was still written on \d{4}-\d\d-\d\d at \d\d:\d\d: it is a session that is open now$/);
   logs(dirs, { 'd.jsonl': [mode('bypassPermissions')] });
   const later = check('SEC-18', dirs);
   assert.notDeepEqual(later.detail, result.detail);

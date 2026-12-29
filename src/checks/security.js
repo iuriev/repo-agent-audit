@@ -26,7 +26,9 @@ const when = (time) => {
   if (!(time > 0)) return '';
   const d = new Date(time);
   const two = (n) => String(n).padStart(2, '0');
-  return `, the latest ended on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}:${two(d.getMinutes())}`;
+  // A log that was written minutes ago belongs to a session that is open now: the owner can find it and change its mode.
+  const live = Date.now() - time < 30 * 60_000;
+  return `, the latest ${live ? 'was still written' : 'ended'} on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}:${two(d.getMinutes())}${live ? ': it is a session that is open now' : ''}`;
 };
 const ofSessions = (count, { total }) => `${count} of the last ${total} sessions`;
 /** Where a key was seen is not whose it is, and the text must say so. */

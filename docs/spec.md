@@ -69,6 +69,10 @@ It is not a code-quality score. A linter config or a README badge does not raise
    The report has four parts and says nothing twice (owner's decision, 2026-12-29): the state now, without advice;
    what is dangerous and how to mend it, with the level that each mending raises; what the scanner could not
    check, with what only the owner can see; what was checked and holds.
+   What a mending brings is counted by the scanner, never worked out by the plugin: the short report gives each
+   failure the level of its direction once it alone is mended, and each direction the level once all its failures
+   are. SEC-18 says when the log of the latest session without questions was written minutes ago: that session
+   is open now.
    DEL-01 reads on GitHub which hosting service left a check on the newest commit of the default branch: that is
    proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
    hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.

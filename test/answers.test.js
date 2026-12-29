@@ -104,6 +104,7 @@ test('the short form keeps every open check and its question, and is short', (t)
   assert.ok(brief.open.every((r) => Boolean(r.question?.text) === Boolean(full.find((f) => f.id === r.id).question?.text && !full.find((f) => f.id === r.id).toRead)));
   assert.ok(brief.toRead.length > 0 && brief.toRead.every((r) => !brief.open.find((o) => o.id === r.id).question?.text));
   assert.equal(brief.open.length + brief.yours.length + brief.settled.length, full.length);
+  assert.ok(brief.open.filter((r) => r.status === 'fail').every((r) => Number.isInteger(r.levelIfMendedAlone) && r.levelIfMendedAlone <= brief.afterMending[r.direction]), 'what mending brings is counted');
   assert.ok(brief.settled.filter((r) => r.status === 'pass').every((r) => r.title && r.direction), 'what passed is named, so that a level is no empty claim');
   assert.ok(run.stdout.length < 25_000, String(run.stdout.length));
 });

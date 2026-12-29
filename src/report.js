@@ -1,5 +1,5 @@
 import { DIRECTIONS } from './audit.js';
-import { HOW_TO_READ, LEGEND, MAX_LEVEL } from './levels.js';
+import { HOW_TO_READ, LEGEND, MAX_LEVEL, levelsOf } from './levels.js';
 
 const MARK = ['🔴', '🟡', '🟢'];
 
@@ -12,6 +12,18 @@ function holding(results, levels) {
   }));
 }
 
+/**
+ * What mending would bring, counted and not guessed: the level of a direction once this one failure is mended
+ * (`alone`), and once every failure of the direction is (`all`). What is not checked stays as it is.
+ */
+function mended(results) {
+  const level = (direction, fixed) => levelsOf(results.filter((r) => r.direction === direction).map((r) => (fixed(r) ? { ...r, status: 'pass' } : r))).proven;
+  return {
+    alone: (failure) => level(failure.direction, (r) => r.id === failure.id),
+    all: Object.fromEntries(DIRECTIONS.map((direction) => [direction, level(direction, (r) => r.status === 'fail')])),
+  };
+}
+
 /** For Claude: everything it has to say or ask, short enough to arrive whole in one answer of its shell. */
 export function toBrief({ levels, results, looked, behind, tried }, shown = 12) {
   const cut = (found) => (found.length > shown ? [...found.slice(0, shown), `and ${found.length - shown} more`] : found);
@@ -21,10 +33,11 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     behind: behind || undefined,
     levels,
     improve: holding(results, levels),
+    afterMending: mended(results).all,
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
     yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step }) => ({ id, direction, title, why, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
     open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead }) => ({
-      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading,
+      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: note ?? undefined } : {}) })),
     canTry: results.flatMap((r) => r.canTry),

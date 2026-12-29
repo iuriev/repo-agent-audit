@@ -113,7 +113,8 @@ only what they can answer at once or after a look at one page.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not
    have. Offer to pull and scan again, and do not pull by yourself.
 
-   **1. The state now.** No advice in this part. One table with a row for each of the five directions and three
+   **1. The state now.** No advice in this part. Begin with one sentence that counts what follows: how many
+   serious failures, how many worth mending, how many things the owner has to check. Then one table with a row for each of the five directions and three
    columns:
    - the direction in a few plain words, never its bare name and not the long question;
    - the level with its colour mark, written `🔴 0/2`, `🟡 1/2` or `🟢 2/2`, exactly so and nothing else in that
@@ -130,13 +131,15 @@ only what they can answer at once or after a look at one page.
    **2. What is dangerous and how to mend it.** The failures, each once. Order them by weight: every failure of
    level 1 before any of level 2. Begin each item with its weight in bold: "Serious" for level 1, "Worth mending"
    for level 2. Then four short lines, always in this order:
-   1. what was found and where, with the name, the place and the numbers from `found` and `detail`;
+   1. what was found and where, with the name, the place and the numbers from `found` and `detail`. When `detail`
+      says that a session is open now, say so: the owner can find that window and change its mode;
    2. what can happen because of it, in one sentence about this project, not about projects in general;
    3. what to do, in words that somebody who never saw this tool can follow: name the mode, the flag, the file or
       the setting as it is written, and what to use instead, with the page when the scanner gave one;
-   4. what it changes: which direction it holds and at which level, and what that level becomes once this and
-      the other failures of the same level in that direction are mended. Take it from `levels` and `improve`;
-      promise no level that they do not show.
+   4. what it changes, with the numbers of the scanner and no other: the level of its direction now (`levels`),
+      the level once this one failure is mended (`levelIfMendedAlone` of the entry), and, when that is lower, the
+      level once every failure of the direction is mended (`afterMending`). When mending it alone raises nothing,
+      say which other failure holds the level. Never work out a level yourself.
 
    Mark the first item as the one to do first and say why in that item. Take it from the failures, never from what
    was not checked and never from "perhaps". If a step can hurt users or stop something, say so before the step.
