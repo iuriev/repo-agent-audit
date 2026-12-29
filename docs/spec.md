@@ -72,7 +72,12 @@ It is not a code-quality score. A linter config or a README badge does not raise
    What a mending brings is counted by the scanner, never worked out by the plugin: the short report gives each
    failure the level of its direction once it alone is mended, and each direction the level once all its failures
    are. SEC-18 says when the log of the latest session without questions was written minutes ago: that session
-   is open now.
+   is open now. The mode of a session is the one of its last record: one that ran without questions and was
+   switched to another mode is a note and no failure (owner's decision, 2026-12-29).
+   PIPE-03 and PIPE-05 speak of a paid plan only when GitHub answered that the plan has no protection.
+   What is worth a look and holds no level (a key in the session logs, SEC-13) is listed apart in the short report,
+   with its step, and not among what holds. DEL-03 names the section of a document that tries a restore and has the
+   command for it; a restore over the live data is not such a section.
    DEL-01 reads on GitHub which hosting service left a check on the newest commit of the default branch: that is
    proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
    hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.

@@ -31,7 +31,7 @@ test('foreign text is told from the project’s own pages', () => {
 
 test('a log that only quotes another log proves nothing', () => {
   const quoted = JSON.stringify({ type: 'user', message: { content: [mode('bypassPermissions'), tool('WebFetch', { url: 'https://example.org' })].join('\n') } });
-  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, withoutQuestionsLast: 0, admin: 0, adminPages: [], foreign: 0, kinds: [], setUp: 0, setUpKinds: [] });
+  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, withoutQuestionsLast: 0, switchedBack: 0, admin: 0, adminPages: [], foreign: 0, kinds: [], setUp: 0, setUpKinds: [] });
 });
 
 test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) => {
@@ -44,6 +44,16 @@ test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) 
   const later = check('SEC-18', dirs);
   assert.notDeepEqual(later.detail, result.detail);
   assert.equal(later.evidence, result.evidence, 'one more session is not another finding');
+});
+
+test('SEC-18: a session that was switched to another mode is a note, and the last record decides', (t) => {
+  const at = (...modes) => {
+    const dirs = world(t);
+    logs(dirs, { 'a.jsonl': modes.map(mode), 'a/subagents/b.jsonl': [mode('bypassPermissions')] });
+    return check('SEC-18', dirs);
+  };
+  assert.deepEqual([at('bypassPermissions', 'auto').status, at('auto', 'bypassPermissions').status], ['pass', 'fail']);
+  assert.match(at('bypassPermissions', 'auto').note, /1 of them ran in it earlier and was switched to another mode since$/);
 });
 
 test('only the last five sessions count, so a mended habit shows', (t) => {
@@ -108,6 +118,7 @@ test('SEC-13: what a session log holds is named and never holds a level', (t) =>
   const faint = at({}, `AUTH_SECRET=${gone}`, "const KEY = 'agent-gate-session-v2';");
   assert.deepEqual([faint.status, faint.found], ['pass', []]);
   assert.match(faint.note, /^Worth a look, and holding no level: the session logs of this project name AUTH_SECRET with a value that is in no env file/);
+  assert.deepEqual([faint.look.seen, /production first/.test(faint.look.step)], [['AUTH_SECRET  last seen on 2026-12-27'], true]);
   const live = at({ 'proxy/.env': `AUTH_SECRET=${used}\n` }, `AUTH_SECRET=${used}`, `OTHER_SECRET=${gone}`);
   assert.deepEqual([live.status, live.found], ['pass', []]);
   assert.match(live.note, /show AUTH_SECRET, and name OTHER_SECRET with a value/);

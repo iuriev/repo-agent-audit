@@ -56,7 +56,7 @@ function seenBy(id, record, reader) {
   const words = QUESTIONS[id].traits ?? {};
   return (Array.isArray(record.traits) ? record.traits : []).flatMap((trait) => {
     const line = Object.hasOwn(words, trait.what) ? reader().find(trait) : null;
-    return line === null ? [] : [outgoing(`${words[trait.what]}: ${trait.file}:${line}`)];
+    return line === null ? [] : [outgoing(`${words[trait.what]}: ${trait.file}:${line}  ${reader().quote(trait.file, line)}`)];
   });
 }
 
@@ -146,7 +146,7 @@ export function audit({ root, home, machine = false, github = false, tryWrite = 
     } catch (error) {
       result = { status: 'not checked', found: [], note: error instanceof NotCollected ? `Could not read this part: ${error.message}.` : 'The check itself broke.' };
     }
-    const shown = { ...check, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable, step: result.step ?? undefined };
+    const shown = { ...check, next: result.nextToo ? `${check.next} ${result.nextToo}` : check.next, look: result.look ? { ...result.look, what: outgoing(result.look.what), seen: result.look.seen.map(outgoing) } : undefined, status: result.status, found: result.found.map(outgoing), note: result.note ? outgoing(result.note) : null, detail: (result.detail ?? []).map(outgoing), canTry: (result.canTry ?? []).map(outgoing), basis: result.basis, askable: result.askable, step: result.step ?? undefined };
     const { askable, basis, ...complete } = withOwner(shown, { answers, readings }, () => (reader ??= new Reader(project, () => (machine ? pluginFolders(project, home) : []))));
     return complete;
   });

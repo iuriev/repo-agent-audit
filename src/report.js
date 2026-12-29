@@ -39,7 +39,8 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead, apart, seen }) => ({
       id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading, apart, seen,
     })),
-    settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: note ?? undefined } : {}) })),
+    worthALook: results.filter((r) => r.look).map(({ id, look }) => ({ id, ...look })),
+    settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note, look }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: look ? undefined : note ?? undefined } : {}) })),
     canTry: results.flatMap((r) => r.canTry),
     tried,
     toRead: results.filter((r) => r.toRead).map(({ id, evidence, found, detail, note, question, toRead, traits }) => ({ id, evidence, start: cut([...found, ...detail]), note, question: question.ask ?? question.text, options: question.options, lookFor: toRead, traits })),
@@ -119,6 +120,7 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
     }
     if (r.owner) lines.push(`  ${r.id}: said by the owner: ${r.owner.text}`);
     if (!r.owner && !r.reading && r.note) lines.push(`  ${r.id}: ${r.note}`);
+    if (r.look) list([...r.look.seen, `To do: ${r.look.step}`]);
   }
   const none = by('not applicable');
   if (none.length > 0) lines.push(`NOT APPLICABLE: ${none.map((r) => `${r.id} (${r.reading ? readBy(r) : r.owner ? 'said by the owner' : r.note})`).join(', ')}`);

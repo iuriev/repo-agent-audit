@@ -405,7 +405,15 @@ export const security = [
       const looks = [...new Set(inLogs.filter((key) => key.sure).map((key) => key.name))].sort();
       const faint = [...new Set(inLogs.filter((key) => !key.sure).map((key) => key.name))].sort().filter((name) => !looks.includes(name));
       const few = (list) => `${list.slice(0, 6).join(', ')}${list.length > 6 ? ' and more' : ''}`;
-      const alike = inLogs.length > 0 ? `Worth a look, and holding no level: the session logs of this project ${[looks.length > 0 && `show ${few(looks)}`, faint.length > 0 && `name ${few(faint)} with a value that is in no env file of the project now`].filter(Boolean).join(', and ')}. A log keeps all that an agent read and printed` : null;
+      const what = `The session logs of this project ${[looks.length > 0 && `show ${few(looks)}`, faint.length > 0 && `name ${few(faint)} with a value that is in no env file of the project now`].filter(Boolean).join(', and ')}`;
+      const alike = inLogs.length > 0 ? `Worth a look, and holding no level: t${what.slice(1)}. A log keeps all that an agent read and printed` : null;
+      const days = new Map();
+      for (const { name, day } of inLogs) if (day > (days.get(name) ?? '')) days.set(name, day);
+      const look = alike && {
+        what,
+        seen: [...days].sort().slice(0, 6).map(([name, day]) => `${name}  last seen on ${day}`),
+        step: 'Think where a key of this name is in use, production first. If the value in the log may be the one in use there, give it a new value there: for a sign-in secret this signs every user out. If it was a test value or was replaced since, there is nothing to do.',
+      };
       const names = (keys) => [...new Set(keys.map((key) => `${key.file}  ${key.name}`))].sort();
       const detail = [
         ...seenKeys(left, whereToSwitchOff(uses)),
@@ -416,7 +424,7 @@ export const security = [
       const found = [...machine.credentialFiles.map((file) => `${file}  saved sign-in`), ...machine.profileKeys.map((key) => `${at(key)}  ${key.name}`), ...names(live).map((text) => `${text}: tried, it still works`)];
       if (found.length > 0) return { ...withDetail(fail(found, left.length > 0 ? 'There are more keys in histories and logs. They may already be switched off.' : alike), detail), canTry };
       if (left.length > 0) return { ...withDetail(question('These look like keys. Whether they still work is not known.', names(left)), detail), canTry };
-      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : pass(alike ?? (typed.length > 0 ? 'the keys in histories were tried, and none works' : null));
+      return machine.traces.unread > 0 ? unknown(`${machine.traces.unread} history file(s) could not be read.`) : { ...pass(alike ?? (typed.length > 0 ? 'the keys in histories were tried, and none works' : null)), look };
     },
   },
   {
@@ -509,7 +517,8 @@ export const security = [
       if (found.length > 0) return withDetail(fail(found), [...(seen ? [`${ofSessions(sessions.withoutQuestions, sessions)}${when(sessions.withoutQuestionsLast)}`] : []), ...elsewhere]);
       // That the warning of this mode was accepted once is a trace of the past, not a habit: the logs show the habit.
       const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning of this mode was accepted once: that alone starts nothing`);
-      const result = clean(facts, sessions?.total > 0 && !facts.machine.container ? `none of the last ${sessions.total} session${sessions.total === 1 ? '' : 's'} of this project ran without questions` : undefined);
+      const back = sessions?.switchedBack > 0 ? `; ${sessions.switchedBack} of them ran in it earlier and was switched to another mode since` : '';
+      const result = clean(facts, sessions?.total > 0 && !facts.machine.container ? `none of the last ${sessions.total} session${sessions.total === 1 ? '' : 's'} of this project ${back ? 'is in the mode without questions now' : 'ran without questions'}${back}` : undefined);
       return result.status === 'pass' ? withDetail(result, accepted) : result;
     },
   },

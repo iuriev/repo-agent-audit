@@ -93,6 +93,9 @@ test('DEL-03 says where a tested restore is written down, and does not take it f
   const at = (text) => check('DEL-03', world(t, { project: { 'BACKUP.md': text } }));
   const told = at('# Copies\n\nWe restored the newest one\nand compared the rows.\n');
   assert.deepEqual([told.status, told.detail], ['yours to check', ['BACKUP.md:3  speaks of a restore that was tested: look there first']]);
+  const trial = at('# Restore from a backup\n\n```bash\n# test\npg_restore -d app --clean x\n```\n\n## Test the restore\n\nThe restore below was tested.\n\n```bash\npg_restore -d rtest x\n```\n');
+  assert.deepEqual(trial.detail, ['BACKUP.md:8  has the commands that try a restore']);
+  assert.match(trial.step, /^Follow the commands at BACKUP\.md:8: /);
   assert.deepEqual(at('Verified with `pg_restore --list`.\nTo restore, run this.\n').detail, []);
 });
 

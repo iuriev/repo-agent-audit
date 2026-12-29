@@ -133,6 +133,11 @@ test('PIPE-03 and PIPE-05: the verdict follows the protection', () => {
   const run = (id, facts) => rest.find((c) => c.id === id).run({ looked: { github: true }, pipeline: { broken: [], pushed: ['d.yml'], judges: ['d.yml'], owners: true }, ...facts }).status;
   const branch = (strength, ownersReview = false) => ({ protection: [{ name: 'main', strength, ownersReview }] });
   assert.deepEqual(['none', 'some', 'checks'].map((s) => run('PIPE-03', branch(s))), ['fail', 'not checked', 'pass']);
+  // A paid plan is spoken of only when GitHub said that this one is in the way.
+  for (const [noPlan, said] of [[true, true], [false, false]]) {
+    const facts = { pipeline: { pushed: ['a.yml'], judges: ['a.yml'], owners: false }, looked: { github: true }, protection: [{ name: 'main', strength: 'none', noPlan }] };
+    for (const id of ['PIPE-03', 'PIPE-05']) assert.equal(/paid plan/.test(rest.find((c) => c.id === id).run(facts).nextToo ?? ''), said, id);
+  }
   assert.equal(run('PIPE-03', { protection: null }), 'not checked');
   assert.equal(run('PIPE-03', { looked: { github: false } }), 'not checked');
   assert.equal(run('PIPE-05', branch('none')), 'fail');

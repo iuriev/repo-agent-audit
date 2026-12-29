@@ -34,6 +34,24 @@ const list = (value) => (Array.isArray(value) ? value : value === null || value 
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const eventsOf = (on) => (isMap(on) ? { ...on } : Object.fromEntries(list(on).map((name) => [name, null])));
 
+const RESTORES = /\b(?:pg_restore(?!\s+(?:--list|-l)\b)|mongorestore|(?:psql|mysql|mariadb)\b[^|]*<|restic\s+restore|sqlite3\b.*\.restore)/;
+const TRIES = /\b(?:test|try|trial|verify|check|rehears\w*|drill|practi[cs]e)\b|провер|пробн|перевір/i;
+
+/** Sections of a document that try a restore and have the command for it, as { from, to }. A restore over the live data is none. */
+function trialSections(file, text) {
+  if (!/\.md$/.test(file)) return [];
+  const lines = text.split('\n');
+  const heads = [];
+  let fenced = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
+    else if (!fenced && /^#{1,6}\s/.test(line)) heads.push({ from: i, text: line });
+  });
+  return heads
+    .map((head, n) => ({ ...head, to: heads[n + 1]?.from ?? lines.length }))
+    .filter((head) => TRIES.test(head.text) && /restor|восстан|віднов/i.test(head.text) && lines.slice(head.from, head.to).some((line) => RESTORES.test(line)));
+}
+
 /** Where a document says that a restore was tested. Only the place: what a file says is not proof, and may be a trap. */
 function restoreNotes(file, text) {
   if (!/\.(?:md|txt)$/.test(file)) return [];
@@ -370,7 +388,13 @@ export function collectPipeline(project, home) {
       ...scripts.filter(([name]) => /rollback/i.test(name)).map(([name]) => `package.json  ${safeLabel(name)}`),
     ],
     backups,
-    restoreNotes: backups.flatMap((file) => restoreNotes(file, read(file) ?? '')),
+    restoreTrials: backups.flatMap((file) => trialSections(file, read(file) ?? '').map(({ from }) => `${file}:${from + 1}`)).slice(0, 3),
+    // A line inside such a section speaks of the commands, not of a day on which somebody ran them.
+    restoreNotes: backups.flatMap((file) => {
+      const text = read(file) ?? '';
+      const trials = trialSections(file, text);
+      return restoreNotes(file, text).filter((place) => !trials.some(({ from, to }) => Number(place.slice(place.lastIndexOf(':') + 1)) > from && Number(place.slice(place.lastIndexOf(':') + 1)) <= to));
+    }),
     backupPlaces: [...new Set(backups.flatMap((file) => [...(read(file) ?? '').matchAll(/(?<![\w/.])([A-Za-z][\w-]{0,40}):[\w/]/g)].map(([, name]) => name)))],
     production: files.filter((file) => /(?:^|\/)(?:docker-)?compose[^/]*\.ya?ml$/.test(file) && /^\s*image:\s*['"]?\S*(?:postgres|postgis|mysql|mariadb|mongo)/im.test(read(file) ?? '')),
   };

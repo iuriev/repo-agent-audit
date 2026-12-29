@@ -2,8 +2,7 @@ import { existsSync } from 'node:fs';
 
 // Names of tools and fields as Claude Code 2.1 writes them into its session logs (seen 2026-12-25).
 // Text quoted inside a message has its quotes escaped there, so only real records match.
-const NO_QUESTIONS = '"permissionMode":"bypassPermissions"';
-const STARTED = /"permissionMode":"\w+"/;
+const MODE = /"permissionMode":"(\w+)"/g;
 const OPENED = /"type":"tool_use","id":"[^"]*","name":"(?:WebFetch|mcp__[\w-]*(?:navigate|navigate_page|new_page))","input":\{[^{}]*?"url":"(?:https?:\/\/)?(\[[^\]]*\]|[^"/:]+)/g;
 const SEARCHED = /"type":"tool_use","id":"[^"]*","name":"WebSearch"/;
 const MAIL = /"type":"tool_use","id":"[^"]*","name":"mcp__[\w-]*mail[\w-]*(?:get|read|search|list)[\w-]*"/i;
@@ -51,11 +50,14 @@ export class Sessions {
   read(name, text, time = 0) {
     if (!name.endsWith('.jsonl')) return;
     const id = name.split(/[\\/]/)[0].replace(/\.jsonl$/, '');
-    if (!this.#all.has(id)) this.#all.set(id, { time: 0, known: false, withoutQuestions: false, admin: new Set(), kinds: new Set(), setUp: new Set() });
+    if (!this.#all.has(id)) this.#all.set(id, { time: 0, known: false, mode: null, bypassed: false, admin: new Set(), kinds: new Set(), setUp: new Set() });
     const session = this.#all.get(id);
     session.time = Math.max(session.time, time);
-    session.known ||= STARTED.test(text);
-    session.withoutQuestions ||= text.includes(NO_QUESTIONS);
+    const modes = [...text.matchAll(MODE)].map(([, mode]) => mode);
+    session.known ||= modes.length > 0;
+    session.bypassed ||= modes.includes('bypassPermissions');
+    // The mode can change in the middle of a session: the last record says how it runs now. A helper has no say in it.
+    if (modes.length > 0 && !/[\\/]/.test(name)) session.mode = modes.at(-1);
     for (const [, host, path] of text.matchAll(VISITED)) {
       const page = adminPage(host, path);
       if (page) session.admin.add(page);
@@ -68,10 +70,12 @@ export class Sessions {
 
   facts() {
     const latest = [...this.#all.values()].filter((s) => s.known || s.kinds.size > 0).sort((a, b) => b.time - a.time).slice(0, LATEST);
+    const without = latest.filter((s) => s.mode === 'bypassPermissions');
     return {
       total: latest.length,
-      withoutQuestions: latest.filter((s) => s.withoutQuestions).length,
-      withoutQuestionsLast: Math.max(0, ...latest.filter((s) => s.withoutQuestions).map((s) => s.time)),
+      withoutQuestions: without.length,
+      withoutQuestionsLast: Math.max(0, ...without.map((s) => s.time)),
+      switchedBack: latest.filter((s) => s.bypassed && s.mode && s.mode !== 'bypassPermissions').length,
       admin: latest.filter((s) => s.admin.size > 0).length,
       adminPages: [...new Set(latest.flatMap((s) => [...s.admin]))].sort(),
       foreign: latest.filter((s) => s.kinds.size > 0).length,

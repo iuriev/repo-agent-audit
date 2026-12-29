@@ -153,11 +153,12 @@ only what they can answer at once or after a look at one page.
    Never tell the owner only to go and read it.
    Call something proven only when `found` says it. What `detail` calls "not counted" is never listed as a danger.
    Say who deploys as `note` says it: a hosting service that builds on a push is not "CI".
+   Speak of a paid plan only when `next` or `found` does: a public repository needs none.
    Add no step that neither `improve` nor the failure itself has. When there is no failure at all, say so in one line.
 
    **3. What the scanner could not check.** Leave this part out altogether when there is nothing in it. Begin with
    one short sentence of everyday words: here the scanner says neither "passed" nor "failed". Do not speak of
-   levels or of programs on this machine in that sentence. Then two kinds, each only when it has entries:
+   levels or of programs on this machine in that sentence. Then these kinds, each only when it has entries:
    - **Could not be read or reached**: the entries of `open` with the status "not checked". For each one line with
      the step that settles it, from `question.step`, otherwise from `note` and `next`. Never write that it is fine,
      and never tell the owner to find out where a key comes from: say where and when it was seen, what `detail`
@@ -165,6 +166,8 @@ only what they can answer at once or after a look at one page.
      An entry with `apart`: for each place quote its line, say in one sentence what may be risky in it and what to
      change, and that one agent of two saw it. Call it a thing to look at, never a failure. `seen` there is what is
      only worth knowing: one short sentence for all of it.
+   - **Worth a look**, a third kind, only when `worthALook` has entries: for each what was seen (`what`, `seen`), one
+     sentence on why it matters, and its `step`. It is no failure and holds no level: say so. Never put it into part 4.
    - **Only you can see it**: the entries of `yours`. For each:
      - a heading that is a question to the owner, never a statement that reads like a fact: "Was a rollback ever
        tried?", not "A rollback was tried";
@@ -177,6 +180,8 @@ only what they can answer at once or after a look at one page.
    in order, three or four things at most for a direction, the weightiest first. Say "was seen", never "is safe".
    Of a plugin that agents read, here and only here: "nothing dangerous was found", never "safe", and in one
    sentence what `seen` lists, as what the plugin does that is worth knowing, without places unless the owner asks.
+   Its lines end with the code itself: say what is sent or fetched, and to whom, as that line shows it. "Sends something
+   over the network" says nothing. When the line does not show it, say that. Fetching is never called sending.
 
    End with one sentence: nothing of this run is kept, the next one reads again and judges the project anew.
 

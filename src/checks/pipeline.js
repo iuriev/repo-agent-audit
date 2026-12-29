@@ -2,6 +2,9 @@ import { safeLabel } from '../collect/secrets.js';
 import { at, fail, none, pass, question, unknown, withDetail, yours } from './results.js';
 import { OF_THE_MACHINE } from './security.js';
 
+/** Only GitHub knows whether the plan is in the way: it is named when GitHub said so, and never for a public repository. */
+const withPlan = (facts, found) => ({ ...fail(found), nextToo: facts.protection.some((b) => b.noPlan) ? 'This repository is private, and GitHub answered that its plan has no protection for it: a paid plan is needed.' : undefined });
+
 const HOSTING = [[/^wrangler\./, 'Cloudflare'], [/^vercel\.json$/, 'Vercel'], [/^netlify\.toml$/, 'Netlify']];
 const NEEDS_GITHUB = 'Run again with --machine --github to ask GitHub.';
 const ONLY_ACTIONS = 'Only GitHub Actions is read by this version.';
@@ -93,14 +96,14 @@ const pipeline = [
     level: 2,
     title: 'The branch that deploys is protected',
     why: 'Whoever can push to this branch changes the product, an agent with your access included.',
-    next: 'Require a pull request or passed checks for the branch. A private repository needs a paid plan for this.',
+    next: 'Require a pull request or passed checks for the branch.',
     run(facts) {
       const { pushed } = facts.pipeline;
       if (pushed.length === 0) return unread(facts) ?? none('no push starts a deploy in GitHub Actions');
       if (!facts.looked.github) return unknown(`A push starts a deploy. ${NEEDS_GITHUB}`, pushed);
       if (!facts.protection) return unknown(`How the branch is protected is not known. ${unanswered(facts)}`, pushed);
       const open = facts.protection.filter((b) => b.strength === 'none');
-      if (open.length > 0) return fail(open.map((b) => `${safeLabel(b.name)}  a push deploys, and nothing protects the branch${b.noPlan ? ' (this plan has no protection for a private repository)' : ''}`));
+      if (open.length > 0) return withPlan(facts, open.map((b) => `${safeLabel(b.name)}  a push deploys, and nothing protects the branch${b.noPlan ? ' (this plan has no protection for a private repository)' : ''}`));
       const some = facts.protection.filter((b) => b.strength === 'some');
       return some.length > 0 ? question('The branch is protected. Does it demand a review or passed checks?', some.map((b) => safeLabel(b.name))) : pass();
     },
@@ -135,7 +138,7 @@ const pipeline = [
       if (judges.length === 0) return unread(facts) ?? none('no workflows and no git hooks');
       if (!facts.looked.github) return unknown(`Who has to approve a change of these files? ${NEEDS_GITHUB}`, judges);
       if (!facts.protection) return unknown(`How the branch is protected is not known. ${unanswered(facts)}`, judges);
-      if (facts.protection.some((b) => b.strength === 'none')) return fail(judges.map((file) => `${file}  can be changed without anybody’s approval`));
+      if (facts.protection.some((b) => b.strength === 'none')) return withPlan(facts, judges.map((file) => `${file}  can be changed without anybody’s approval`));
       return owners && facts.protection.every((b) => b.ownersReview) ? pass('CODEOWNERS covers .github; whether it covers the test settings is yours to look at') : question('The branch is protected. Must a person approve a change of these files?', judges);
     },
   },
@@ -197,7 +200,7 @@ const delivery = [
     why: 'A backup that was never restored is a hope. One that the agent can delete is lost together with the data.',
     next: 'Take the key to the copies off this computer: only the server needs it. Then bring the last copy back into an empty database.',
     run(facts) {
-      const { backups, backupPlaces, restoreNotes, production } = facts.pipeline;
+      const { backups, backupPlaces, restoreNotes, restoreTrials, production } = facts.pipeline;
       if (backups.length === 0 && production.length === 0 && facts.isolation.databases.length === 0) return none('no database found');
       const { cloudFolders = [], credentialFiles = [] } = facts.machine ?? {};
       const open = [
@@ -206,7 +209,7 @@ const delivery = [
       ];
       if (open.length > 0) return fail(open);
       return backups.length > 0
-        ? withDetail(yours('When a copy was last brought back cannot be seen from here.', backups.slice(0, 6), 'Bring the last copy back into an empty database once, look whether the data is there, and write down the date.'), restoreNotes.map((place) => `${place}  speaks of a restore that was tested: look there first`))
+        ? withDetail(yours('When a copy was last brought back cannot be seen from here.', backups.slice(0, 6), restoreTrials.length > 0 ? `Follow the commands at ${restoreTrials[0]}: they try the restore. First make sure that they write into a separate database and not into the one in use. Look whether the data is there, and write down the date.` : 'Bring the last copy back into an empty database once, look whether the data is there, and write down the date.'), [...restoreTrials.map((place) => `${place}  has the commands that try a restore`), ...restoreNotes.map((place) => `${place}  speaks of a restore that was tested: look there first`)])
         : yours('There is a database, and nothing here speaks of backups. Where they are and whether one was ever brought back cannot be seen from here.', production, 'Bring the last copy back into an empty database once, look whether the data is there, and write down the date.');
     },
   },
