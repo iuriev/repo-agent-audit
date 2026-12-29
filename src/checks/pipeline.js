@@ -56,7 +56,9 @@ const pipeline = [
       const bad = judged.filter((d) => d.missing.length > 0);
       const text = (d) => `${at(d)}  job ${d.name}: ${d.evenIfRed ? 'starts although the checks are red' : `does not wait for ${d.missing.map((kind) => NAMES[kind]).join(', ')}`}`;
       const sure = bad.filter((d) => !d.opaque);
-      if (sure.length > 0) return fail(sure.map(text));
+      // Seen on GitHub: the hosting service built a commit on which a check was red. It deploys without waiting.
+      const hosted = (facts.hostingBuilds ?? []).filter((b) => b.red.length > 0).map((b) => `${b.service} built commit ${b.commit} of ${b.branch}  although ${b.red.length === 1 ? 'the check' : 'the checks'} ${b.red.join(', ')} ended red`);
+      if (sure.length + hosted.length > 0) return withDetail(fail([...sure.map(text), ...hosted]), hosted.length > 0 ? ['A hosting service that builds on every push does not wait for GitHub Actions. Let it deploy only a branch that checks protect, or deploy from the workflow after the checks.'] : []);
       if (bad.length > 0) return question('These run commands this tool cannot look into. Do they include all the checks?', bad.map(text));
       if (deploys.length > 0) return unread(facts) ?? pass('it is seen that they run, not what they cover');
       return unread(facts) ?? (otherCi.length > 0 ? question(ONLY_ACTIONS, otherCi) : none('no deploy found in GitHub Actions'));
@@ -101,13 +103,16 @@ const pipeline = [
     why: 'Workflows hold the keys to production. A stranger’s text, branch or changed action could read them.',
     next: 'Pass such text through env, fix actions to a commit or an actions.lock file, and set permissions.',
     run(facts) {
-      const { strangers, workflows } = facts.pipeline;
+      const { workflows } = facts.pipeline;
+      // A workflow without secrets that no stranger can start has little to give away: a note, not a failure.
+      const minor = facts.pipeline.strangers.filter((s) => s.minor).map((s) => `${s.file}  sets no permissions; it holds no secret and no stranger starts it, so this is not counted`);
+      const strangers = facts.pipeline.strangers.filter((s) => !s.minor);
       if (strangers.length > 0) {
         const actions = new Map();
         for (const s of strangers.filter((x) => x.action)) actions.set(s.what, [...(actions.get(s.what) ?? []), at(s)]);
-        return fail([...strangers.filter((s) => !s.action).map((s) => `${at(s)}  ${s.what}`), ...[...actions].map(([what, places]) => `${places[0]}  ${what}${places.length > 1 ? `, ${places.length} times` : ''}`)]);
+        return withDetail(fail([...strangers.filter((s) => !s.action).map((s) => `${at(s)}  ${s.what}`), ...[...actions].map(([what, places]) => `${places[0]}  ${what}${places.length > 1 ? `, ${places.length} times` : ''}`)]), minor);
       }
-      return unread(facts) ?? (workflows.length > 0 ? pass('actions made by GitHub itself are trusted') : none('no workflows'));
+      return unread(facts) ?? (workflows.length > 0 ? withDetail(pass('actions made by GitHub itself are trusted'), minor) : none('no workflows'));
     },
   },
   {

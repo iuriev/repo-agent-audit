@@ -70,7 +70,7 @@ function readWorkflow(file, text) {
       timeLimit: 'timeout-minutes' in step,
     })),
   }));
-  return { file, name: String(tree.name ?? file), events: eventsOf(tree.on), permissions: 'permissions' in tree, jobs };
+  return { file, name: String(tree.name ?? file), events: eventsOf(tree.on), permissions: 'permissions' in tree, secrets: /\bsecrets\s*[.[]|"secrets":"inherit"/.test(JSON.stringify(tree)), jobs };
 }
 
 const merge = (into, more) => {
@@ -186,7 +186,7 @@ function strangers(workflows, lock) {
         found.push({ file, line, what: `${safeLabel(uses.replace(/^docker:\/\//, ''))} is not fixed to a commit`, action: true });
       }
     }
-    if (!workflow.permissions && workflow.jobs.some((job) => !job.permissions)) found.push({ file, line: null, what: 'no permissions are set, so the token gets the default ones' });
+    if (!workflow.permissions && workflow.jobs.some((job) => !job.permissions)) found.push({ file, line: null, what: 'no permissions are set, so the token gets the default ones', minor: !workflow.secrets && !outside });
     return found;
   });
 }

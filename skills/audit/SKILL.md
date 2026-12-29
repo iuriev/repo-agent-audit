@@ -110,8 +110,12 @@ only what they can answer at once or after a look at one page.
    - **What is dangerous**: the failures, worst first. For each in plain words: what was found and where, what could
      happen, what to do. Join failures that one step mends; SEC-01 and SEC-09 are always one item. For each key in an env
      file say what it is for and what to do with it, from `detail`. Say what the scanner saw, what agents read in the code
-     (`reading`, with the places and `seen`), and what the owner said. Of plugins say "nothing dangerous was found",
-     never "safe".
+     (`reading`, with the places), and what the owner said. Of plugins say "nothing dangerous was found",
+     never "safe". What `seen` lists is no danger and never stands in this part: give it after the dangers in one
+     sentence for each plugin, as what the plugin does that is worth knowing, without places unless the owner asks.
+     Tell weight from weight: a failure of level 1 comes before one of level 2, and what `detail` calls "not counted"
+     is never listed as a danger. Mark the first item as the one to do first, and say why in the same item.
+     Say who deploys as `note` says it: a hosting service that builds on a push is not "CI".
    - **What could not be checked**: for each one line with the step that settles it, from `question.step`, otherwise from
      `note` and `next`. Never write that it is fine, and never tell the owner to
      find out where a key comes from: say where and when it was seen, what `detail` advises, and that no more is known;
@@ -120,8 +124,8 @@ only what they can answer at once or after a look at one page.
    - **What only you can check**, when `yours` is not empty: say once that no program on this machine can see
      these, so they count for no level, neither for nor against. Then for each: what it is about and why in one
      sentence, and its `step` as a numbered list, each address in full with `https://` and nothing touching it;
-   - the one thing to do first, and why. Take it from the failures: never from what was not checked, and never from
-     "perhaps". Do not advise to replace a key of production only because a local one has the same name: it may be
+   - Write no part of its own for what to do first: it is the first item of "What is dangerous". Take it from the
+     failures: never from what was not checked, and never from "perhaps". Do not advise to replace a key of production only because a local one has the same name: it may be
      another value, and replacing it can sign every user out. Call something proven only when `found` says it. If a step can hurt users or stop something, say so first.
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not have.
    Offer to pull and scan again, and do not pull by yourself.
@@ -129,8 +133,9 @@ only what they can answer at once or after a look at one page.
      numbered list of what to do to reach the next level, one step for each entry of `improve` of that direction (`todo`;
      "mend" for a failure, "find out" for what is open), in plain words, with the place and the page when the scanner
      gave them. Join entries that one step mends. At 2 of 2: one line, that nothing is left to do here. Add no step
-     that `improve` does not have.
-   End with one sentence: nothing of this run is kept, the next one asks and reads again and judges the project anew.
+     that `improve` does not have. Every failure of "What is dangerous" stands here too, under its direction, also
+     one of a level above the next: say then that it counts for level 2.
+   End with one sentence: nothing of this run is kept, the next one reads again and judges the project anew.
 
 ## When the owner comes back later
 

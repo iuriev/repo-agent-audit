@@ -135,7 +135,9 @@ export function hostingBuilds(root, home) {
     const service = HOSTING_APPS[run?.app?.slug];
     if (service && /^[0-9a-f]{40}$/.test(run.head_sha ?? '') && !seen.has(service)) seen.set(service, { service, branch, commit: run.head_sha.slice(0, 7), ended: run.conclusion === 'success' ? 'built' : 'started to build' });
   }
-  return [...seen.values()];
+  // A check of another program that ended red on the very commit that the hosting service built: it did not wait.
+  const red = [...new Set(answer.body.check_runs.filter((run) => !HOSTING_APPS[run?.app?.slug] && run?.conclusion === 'failure' && /^[\w .:/()-]{1,60}$/.test(run.name ?? '')).map((run) => run.name))].sort();
+  return [...seen.values()].map((build) => ({ ...build, red: build.ended === 'built' ? red : [] }));
 }
 
 /**

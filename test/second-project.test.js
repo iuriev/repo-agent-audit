@@ -163,6 +163,10 @@ test('DEL-01: a hosting service that built the newest commit is seen on GitHub, 
   const sha = 'a'.repeat(40);
   const built = one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, head_sha: sha, conclusion: 'failure' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'DEL-01');
   assert.deepEqual([built.status, built.note, built.question], ['pass', 'Cloudflare built commit aaaaaaa of main by itself', undefined]);
+  // The same answer of GitHub shows that the hosting service did not wait for a check that ended red.
+  const red = (name) => one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, name, head_sha: sha, conclusion: 'failure' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'PIPE-01');
+  assert.deepEqual([red('build').status, red('build').found], ['fail', ['Cloudflare built commit aaaaaaa of main  although the check build ended red']]);
+  assert.notEqual(one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, name: 'build', head_sha: sha, conclusion: 'success' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'PIPE-01').status, 'fail', 'green checks prove no failure');
   const none = one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, head_sha: sha, conclusion: 'success' }])), project), 'DEL-01');
   assert.deepEqual([none.status, Boolean(none.question)], ['not checked', true]);
   assert.equal(one(withGh(t, gh([['owner', true, null]], {}), project), 'DEL-01').status, 'not checked', 'GitHub gave no answer');

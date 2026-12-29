@@ -31,14 +31,15 @@ test('foreign text is told from the project’s own pages', () => {
 
 test('a log that only quotes another log proves nothing', () => {
   const quoted = JSON.stringify({ type: 'user', message: { content: [mode('bypassPermissions'), tool('WebFetch', { url: 'https://example.org' })].join('\n') } });
-  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, admin: 0, adminPages: [], foreign: 0, kinds: [], setUp: 0, setUpKinds: [] });
+  assert.deepEqual(facts(quoted), { total: 0, withoutQuestions: 0, withoutQuestionsLast: 0, admin: 0, adminPages: [], foreign: 0, kinds: [], setUp: 0, setUpKinds: [] });
 });
 
 test('SEC-18 is proven by the logs, and a helper is a part of its session', (t) => {
   const dirs = world(t);
   logs(dirs, { 'a.jsonl': [mode('bypassPermissions')], 'a/subagents/b.jsonl': [tool('WebFetch', { url: 'https://example.org' })], 'c.jsonl': [mode('auto')] });
   const result = check('SEC-18', dirs);
-  assert.deepEqual([result.status, result.detail], ['fail', ['1 of the last 2 sessions']]);
+  assert.equal(result.status, 'fail');
+  assert.match(result.detail[0], /^1 of the last 2 sessions, the latest ended on \d{4}-\d\d-\d\d at \d\d:\d\d$/);
   logs(dirs, { 'd.jsonl': [mode('bypassPermissions')] });
   const later = check('SEC-18', dirs);
   assert.notDeepEqual(later.detail, result.detail);
@@ -54,7 +55,8 @@ test('only the last five sessions count, so a mended habit shows', (t) => {
   };
   for (const day of [1, 2, 3]) log(`old${day}.jsonl`, day, mode('bypassPermissions'));
   for (const day of [11, 12, 13, 14]) log(`new${day}.jsonl`, day, mode('auto'));
-  assert.deepEqual([check('SEC-18', dirs).status, check('SEC-18', dirs).detail], ['fail', ['1 of the last 5 sessions']]);
+  assert.equal(check('SEC-18', dirs).status, 'fail');
+  assert.match(check('SEC-18', dirs).detail[0], /^1 of the last 5 sessions, the latest ended on 1970-01-0\d at /);
   log('new15.jsonl', 15, mode('auto'));
   assert.equal(check('SEC-18', dirs).status, 'pass');
 });

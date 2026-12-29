@@ -105,7 +105,8 @@ cases('PIPE-04', [
   ['a number in a command', flow(job('a', ['run: echo ${{ github.event.pull_request.number }} ${{ github.sha }}'])), 'pass'],
   ['a stranger’s branch with secrets', flow(job('a', [STRANGERS_BRANCH]), 'on: pull_request_target\npermissions: {}\n'), 'fail'],
   ['a stranger’s branch without secrets', flow(job('a', [STRANGERS_BRANCH]), 'on: pull_request\npermissions: {}\n'), 'pass'],
-  ['no permissions', flow(job('a', ['run: ls']), 'on: push\n'), 'fail'],
+  ['no permissions and a secret', flow(job('a', ['run: ls\n        env:\n          A: ${{ secrets.A }}']), 'on: push\n'), 'fail'],
+  ['no permissions, no secret and no stranger: a trifle', flow(job('a', ['run: ls']), 'on: push\n'), 'pass'],
   ['permissions of each job', flow(job('a', ['run: ls'], '    permissions:\n      contents: read\n'), 'on: push\n'), 'pass'],
 ]);
 

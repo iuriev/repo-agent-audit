@@ -151,10 +151,12 @@ cases('SEC-18', [
   ['the warning was accepted once', { home: { '.claude/settings.json': { skipDangerousModePermissionPrompt: true } } }, 'pass'],
 ]);
 
-const lock = { packages: { '': {}, 'node_modules/esbuild': { hasInstallScript: true } } };
+const lock = { packages: { '': {}, 'node_modules/left-pad-native': { hasInstallScript: true } } };
+const usual = { packages: { '': {}, 'node_modules/esbuild': { hasInstallScript: true } } };
 cases('SEC-19', [
   ['nothing reviewed', { project: { 'package.json': {}, 'package-lock.json': lock } }, 'fail'],
-  ['every script reviewed', { project: { 'package.json': { allowScripts: { 'esbuild@1.0.0': true } }, 'package-lock.json': lock } }, 'pass'],
+  ['only a widely used tool: a trifle', { project: { 'package.json': {}, 'package-lock.json': usual } }, 'pass'],
+  ['every script reviewed', { project: { 'package.json': { allowScripts: { 'left-pad-native@1.0.0': true } }, 'package-lock.json': lock } }, 'pass'],
   ['scripts switched off', { project: { 'package.json': {}, 'package-lock.json': lock, '.npmrc': 'ignore-scripts=true\n' } }, 'pass'],
   ['pnpm of an unknown version', { project: { 'package.json': {}, 'pnpm-lock.yaml': '' } }, 'not checked'],
   ['pnpm that blocks by itself', { project: { 'package.json': { packageManager: 'pnpm@10.1.0' }, 'pnpm-lock.yaml': '' } }, 'pass'],

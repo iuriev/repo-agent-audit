@@ -20,6 +20,14 @@ export const OF_THE_MACHINE = 'A task under ~ belongs to this machine, not to th
 const inSettings = (settings, line) => at({ file: settings.label, line });
 const PROTECTION = { none: 'without a passphrase', passphrase: 'with a passphrase', hardware: 'needs the hardware key' };
 
+const WIDELY_USED = new Set(['esbuild', 'fsevents', 'lefthook', 'workerd', 'sharp', '@swc/core', '@parcel/watcher', 'core-js', 'core-js-pure', 'husky', 'puppeteer', 'playwright', 'cypress', 'electron', 'sqlite3', 'better-sqlite3', 'bcrypt', 'node-sass', 'protobufjs', 'msw', 'nx', 'unrs-resolver', '@biomejs/biome', 'simple-git-hooks']);
+/** The day and the minute of this machine's clock, so that the owner can find the session. */
+const when = (time) => {
+  if (!(time > 0)) return '';
+  const d = new Date(time);
+  const two = (n) => String(n).padStart(2, '0');
+  return `, the latest ended on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
 const ofSessions = (count, { total }) => `${count} of the last ${total} sessions`;
 /** Where a key was seen is not whose it is, and the text must say so. */
 const seenKey = ({ file, name, folder, day }) => `${name}  last seen${day ? ` on ${day}` : ''}${folder ? ` in a session of ${folder}` : ''} in ${file}`;
@@ -274,6 +282,9 @@ export const security = [
       const { machine } = facts;
       const { servers, hosting } = facts.mentions;
       const found = servers.map(({ name, file }) => `server ${name}, named in ${file}`);
+      // No server and no hosting with servers in the project: there is nothing to be locked out of. The SSH keys of
+      // this machine then belong to other projects, and naming them here would only mislead.
+      if (servers.length === 0 && !hosting) return none('the project names no server and no hosting with a console, so there is no way in to lose');
       // A key that the owner's SSH settings give to another server is not a way into this one.
       const hosts = machine?.hostKeys ?? [];
       const named = new Set(servers.map(({ name }) => name));
@@ -494,7 +505,7 @@ export const security = [
       const seen = sessions?.withoutQuestions > 0 && !facts.machine.container;
       if (seen) found.push('the session logs of this project  sessions ran without questions');
       const elsewhere = ownRuns(facts).some((run) => run.withoutQuestions) ? [OF_THE_MACHINE] : [];
-      if (found.length > 0) return withDetail(fail(found), [...(seen ? [ofSessions(sessions.withoutQuestions, sessions)] : []), ...elsewhere]);
+      if (found.length > 0) return withDetail(fail(found), [...(seen ? [`${ofSessions(sessions.withoutQuestions, sessions)}${when(sessions.withoutQuestionsLast)}`] : []), ...elsewhere]);
       // That the warning of this mode was accepted once is a trace of the past, not a habit: the logs show the habit.
       const accepted = facts.claude.settings.filter((s) => s.bypassAccepted).map((s) => `${s.label}  the warning of this mode was accepted once: that alone starts nothing`);
       const result = clean(facts, sessions?.total > 0 && !facts.machine.container ? `none of the last ${sessions.total} session${sessions.total === 1 ? '' : 's'} of this project ran without questions` : undefined);
@@ -509,8 +520,13 @@ export const security = [
     next: 'List the packages that may do so: allowScripts for npm, allowBuilds for pnpm.',
     run({ project }) {
       if (project.installs.length === 0) return none('no JavaScript lockfile');
-      const open = project.installs.filter((i) => i.status === 'open');
-      if (open.length > 0) return fail(open.map((i) => `${i.lockfile}  ${i.packages.slice(0, 8).join(', ')}${i.packages.length > 8 ? ` and ${i.packages.length - 8} more` : ''}`));
+      // Tools that half of all projects install, and whose script only fetches their own program. A new name is the
+      // signal here; these are named in a note. A stolen release of one of them is not seen by this check at all.
+      const known = project.installs.filter((i) => i.status === 'open').flatMap((i) => i.packages.filter((name) => WIDELY_USED.has(name)));
+      const open = project.installs.filter((i) => i.status === 'open').map((i) => ({ ...i, packages: i.packages.filter((name) => !WIDELY_USED.has(name)) })).filter((i) => i.packages.length > 0);
+      const usual = known.length > 0 ? [`install scripts of widely used tools are not counted: ${[...new Set(known)].sort().join(', ')}`] : [];
+      if (open.length === 0 && known.length > 0 && !project.installs.some((i) => i.status === 'unknown')) return withDetail(pass('only widely used tools run a script at installation'), usual);
+      if (open.length > 0) return withDetail(fail(open.map((i) => `${i.lockfile}  ${i.packages.slice(0, 8).join(', ')}${i.packages.length > 8 ? ` and ${i.packages.length - 8} more` : ''}`)), usual);
       const unclear = project.installs.filter((i) => i.status === 'unknown').map((i) => i.lockfile);
       return unclear.length > 0 ? unknown('The version of the package manager is not fixed, so its rule is not known.', unclear) : pass();
     },

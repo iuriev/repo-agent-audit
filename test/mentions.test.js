@@ -38,3 +38,8 @@ test('a folder behind its remote is told, one without a remote is not', (t) => {
   run('branch', '-q', '--set-upstream-to=there');
   assert.equal(commitsBehind(root), 1);
 });
+
+test('SEC-08: a project without a server has no way in to lose, and no key of another project is named', (t) => {
+  const result = check('SEC-08', world(t, { home: { '.ssh/id_other': 'x\n' }, project: { 'wrangler.jsonc': '{ "name": "shop" }\n', 'a.js': '1\n' } }));
+  assert.deepEqual([result.status, result.detail], ['not applicable', []]);
+});

@@ -71,6 +71,7 @@ export class Sessions {
     return {
       total: latest.length,
       withoutQuestions: latest.filter((s) => s.withoutQuestions).length,
+      withoutQuestionsLast: Math.max(0, ...latest.filter((s) => s.withoutQuestions).map((s) => s.time)),
       admin: latest.filter((s) => s.admin.size > 0).length,
       adminPages: [...new Set(latest.flatMap((s) => [...s.admin]))].sort(),
       foreign: latest.filter((s) => s.kinds.size > 0).length,

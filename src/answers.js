@@ -33,6 +33,8 @@ export function parseReadings(texts, reader, traits = []) {
     const [, id, what, file, line] = TRAIT.exec(text) ?? [];
     const place = readings.has(id) && Object.hasOwn(QUESTIONS[id].traits ?? {}, what) ? reader.cite(file, Number(line)) : null;
     if (!place) return null;
+    // A text of instructions runs nothing: what it says of the network or of files is no trait of a program.
+    if (/\.(?:md|mdx|txt|rst)$/i.test(file)) continue;
     const reading = readings.get(id);
     reading.traits = [...(reading.traits ?? []).filter((t) => t.what !== what || t.file !== file || t.line !== place.line), { what, ...place }];
   }

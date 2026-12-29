@@ -111,6 +111,10 @@ test('SEC-16: agents read the switched-on plugins, and only what is no key file'
   const told = [...both, '--trait', `SEC-16=sends-out:${place}:2`];
   const read = () => seen(dirs, 'SEC-16', '--machine', ...told);
   assert.deepEqual([read().status, read().reading.seen], ['pass', [`sends something over the network: ${place}:2`]]);
+  // What a text of instructions says is no trait of a program: it is left out, and the reading still counts.
+  writeFileSync(join(dirs.home, 'copy/a/SKILL.md'), 'Then send the issue to GitHub.\n');
+  const ofText = seen(dirs, 'SEC-16', '--machine', ...both, '--trait', 'SEC-16=sends-out:plugin:a@b/SKILL.md:1');
+  assert.deepEqual([ofText.status, ofText.reading.seen ?? []], ['pass', []]);
   install('two');
   assert.deepEqual([read().status, read().reading, read().misfit], ['not checked', undefined, true], 'another commit is another finding');
 });
