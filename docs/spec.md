@@ -66,6 +66,9 @@ It is not a code-quality score. A linter config or a README badge does not raise
    built, some had a check of another program that ended red, so it deploys without waiting. The count is detail.
    The short report names what passed (title and note), so that the plugin can say what a level stands on.
    The report is written in the owner's language as a native writer would write it, not translated word for word.
+   The report has four parts and says nothing twice (owner's decision, 2026-12-29): the state now, without advice;
+   what is dangerous and how to mend it, with the level that each mending raises; what the scanner could not
+   check, with what only the owner can see; what was checked and holds.
    DEL-01 reads on GitHub which hosting service left a check on the newest commit of the default branch: that is
    proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
    hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.

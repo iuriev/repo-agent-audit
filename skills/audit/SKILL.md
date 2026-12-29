@@ -63,8 +63,9 @@ only what they can answer at once or after a look at one page.
    what the owner or the other agent said. Each sends back an option and a place.
    - Both name the same option: add one `--reading ID=OPTION@EVIDENCE:FILE:LINE` for each agent to your list.
    - `TRAIT` lines of either: add `--trait ID=TRAIT:FILE:LINE` for each.
-   - They differ, or one says `not-shown`: start the same agent a third time, with the same text and no word of what
-     the first two said. When it names the option of one of them, add the `--reading` of those two. When it does not,
+   - Both say `not-shown`: add nothing and start no third agent. A third one could agree with nobody.
+   - They name different options, or only one says `not-shown`: start the same agent a third time, with the same
+     text and no word of what the first two said. When it names the option of one of them, add the `--reading` of those two. When it does not,
      add nothing: the check stays "not checked". The owner is never asked what the code does: the report then names
      the places that the agents gave, as places to look at.
    - The scanner refuses the next scan (exit code 2): take the readings of the last question out of your list and scan
@@ -97,7 +98,8 @@ only what they can answer at once or after a look at one page.
    Add `--answer ID=OPTION@EVIDENCE` for each answer to your list, with the `evidence` of the scan that asked. Then
    scan again with the whole list: this scan gives the report.
    - If an entry has `misfit`, that answer was not used: the finding changed during the run. Ask that one again.
-6. **Show the report.** Short, in the order below.
+6. **Show the report.** Four parts, in the order below, and no other part. Nothing is said twice: what stands in
+   one part is not repeated in another.
 
    **The language.** The scanner speaks English, and the owner may not. Do not translate its sentences: understand
    what was found, then say it as a careful native writer of the owner's language would say it to a colleague.
@@ -105,67 +107,66 @@ only what they can answer at once or after a look at one page.
    who never saw this tool. Read each sentence once more before you send it: if it sounds like a translation,
    or if you would not say it aloud, write it anew. No word-for-word calques, no chains of nouns, no officialese.
    Keep as they are written: names of files, commands, flags, settings, modes, buttons and pages. The facts stay
-   exact: never add, drop or soften one for the sake of a smoother sentence.
+   exact: never add, drop or soften one for the sake of a smoother sentence. Add no remark about the tool itself,
+   such as which clock a time comes from.
 
    If `behind` is there, begin with it: some failures may already be mended in commits that this folder does not
    have. Offer to pull and scan again, and do not pull by yourself.
 
-   - **The result**, first, as one table with a row for each of the five directions and three columns:
-     - the direction in a few plain words, never its bare name and not the long question;
-     - the level with its colour mark, written `🔴 0/2`, `🟡 1/2` or `🟢 2/2`, exactly so and nothing else in that
-       cell, so that it never breaks into two lines. When `yoursToCheck` of the direction is not zero, 2 of 2 is
-       written `🟡 2/2`: yellow, because a part of it nobody has seen;
-     - **why**: one short sentence that names what holds the direction at this level, from `improve` of that
-       direction, with the names the scanner gave. When `yoursToCheck` is not zero, say that so many things are
-       left for the owner to check. Never call such a level fully proven.
+   **1. The state now.** No advice in this part. One table with a row for each of the five directions and three
+   columns:
+   - the direction in a few plain words, never its bare name and not the long question;
+   - the level with its colour mark, written `🔴 0/2`, `🟡 1/2` or `🟢 2/2`, exactly so and nothing else in that
+     cell, so that it never breaks into two lines. When `yoursToCheck` of the direction is not zero, 2 of 2 is
+     written `🟡 2/2`: yellow, because a part of it nobody has seen;
+   - **why**: one short sentence that names what holds the direction at this level, from `improve` of that
+     direction, with the names the scanner gave. It says what is, not what to do. When `yoursToCheck` is not zero,
+     say that something is left for the owner to check. Never call such a level fully proven.
 
-     Under the table one sentence from `legend.howToRead`: higher is safer, one failure holds a whole direction,
-     there is no average and no total. Then one sentence on how many checks rest on the owner's word and how many
-     were read in the code.
-   - **What was checked and holds**: one line for each direction that has passed checks, from the entries of
-     `settled` with the status `pass` (their `direction`, `title` and `note`). Name in a few words what was seen to
-     be in order, three or four things at most for a direction, the weightiest first. This is what a level stands
-     on, so that a good level does not look like an empty claim. Say "was seen", never "is safe".
-   - **What is dangerous**: the failures. Order them by weight: every failure of level 1 before any of level 2.
-     Begin each item with its weight in bold: "Serious" for level 1, "Worth mending" for level 2. Then one short
-     paragraph of three parts, always in this order:
-     1. what was found and where, with the name, the place and the numbers from `found` and `detail`;
-     2. what can happen because of it, in one sentence about this project, not about projects in general;
-     3. what to do, in words that somebody who never saw this tool can follow: name the mode, the flag, the file
-        or the setting as it is written, and what to use instead.
+   Under the table one sentence from `legend.howToRead`: higher is safer, one failure holds a whole direction,
+   there is no average and no total. Then, only when a check rests on the owner's word or was read in the code, one
+   sentence that says how many; when neither is so, say nothing of it.
 
-     Mark the first item as the one to do first and say why in that item; write no part of its own for it. Take
-     it from the failures, never from what was not checked and never from "perhaps". If a step can hurt users or
-     stop something, say so before the step.
-     Join failures that one step mends; SEC-01 and SEC-09 are always one item. For each key in an env file say what
-     it is for and what to do with it, from `detail`. Do not advise to replace a key of production only because a
-     local one has the same name: it may be another value, and replacing it can sign every user out.
-     Say what the scanner saw, what agents read in the code (`reading`, with the places), and what the owner said.
-     Call something proven only when `found` says it. What `detail` calls "not counted" is never listed as a danger.
-     Say who deploys as `note` says it: a hosting service that builds on a push is not "CI".
-   - **Plugins**, after the dangers and only when a plugin was read: "nothing dangerous was found", never "safe".
-     What `seen` lists is no danger: give it in one sentence for each plugin, as what the plugin does that is worth
-     knowing, without places unless the owner asks.
-   - **What could not be checked**: leave this part out altogether when there is nothing in it. Otherwise one line
-     for each, with the step that settles it, from `question.step`, otherwise from `note` and `next`. Never write
-     that it is fine, and never tell the owner to find out where a key comes from: say where and when it was seen,
-     what `detail` advises, and that no more is known.
-   - **What only you can check**, when `yours` is not empty. Begin with one short sentence of everyday words: the
-     scanner cannot see these, so it says neither "passed" nor "failed", and the owner checks them by the steps.
-     Do not speak of levels or of programs on this machine in that sentence. Then for each entry:
+   **2. What is dangerous and how to mend it.** The failures, each once. Order them by weight: every failure of
+   level 1 before any of level 2. Begin each item with its weight in bold: "Serious" for level 1, "Worth mending"
+   for level 2. Then four short lines, always in this order:
+   1. what was found and where, with the name, the place and the numbers from `found` and `detail`;
+   2. what can happen because of it, in one sentence about this project, not about projects in general;
+   3. what to do, in words that somebody who never saw this tool can follow: name the mode, the flag, the file or
+      the setting as it is written, and what to use instead, with the page when the scanner gave one;
+   4. what it changes: which direction it holds and at which level, and what that level becomes once this and
+      the other failures of the same level in that direction are mended. Take it from `levels` and `improve`;
+      promise no level that they do not show.
+
+   Mark the first item as the one to do first and say why in that item. Take it from the failures, never from what
+   was not checked and never from "perhaps". If a step can hurt users or stop something, say so before the step.
+   Join failures that one step mends; SEC-01 and SEC-09 are always one item. For each key in an env file say what it
+   is for and what to do with it, from `detail`. Do not advise to replace a key of production only because a local
+   one has the same name: it may be another value, and replacing it can sign every user out.
+   Say what the scanner saw, what agents read in the code (`reading`, with the places), and what the owner said.
+   Call something proven only when `found` says it. What `detail` calls "not counted" is never listed as a danger.
+   Say who deploys as `note` says it: a hosting service that builds on a push is not "CI".
+   Add no step that neither `improve` nor the failure itself has. When there is no failure at all, say so in one line.
+
+   **3. What the scanner could not check.** Leave this part out altogether when there is nothing in it. Begin with
+   one short sentence of everyday words: here the scanner says neither "passed" nor "failed". Do not speak of
+   levels or of programs on this machine in that sentence. Then two kinds, each only when it has entries:
+   - **Could not be read or reached**: the entries of `open` with the status "not checked". For each one line with
+     the step that settles it, from `question.step`, otherwise from `note` and `next`. Never write that it is fine,
+     and never tell the owner to find out where a key comes from: say where and when it was seen, what `detail`
+     advises, and that no more is known. Of plugins that agents could not settle, name the places they gave.
+   - **Only you can see it**: the entries of `yours`. For each:
      - a heading that is a question to the owner, never a statement that reads like a fact: "Was a rollback ever
        tried?", not "A rollback was tried";
      - one sentence on why it matters;
-     - its `step` as a numbered list, each address in full with `https://` and nothing touching it. When a step
-       can hurt users or stop something, say so before the list.
-   - **How to raise each level**, last: a heading for each direction with its mark and level, written as in the
-     table. Below 2 of 2: a numbered list, one step for each entry of `improve` of that direction (`todo`; "mend"
-     for a failure, "find out" for what is open), with the place and the page when the scanner gave them. Join
-     entries that one step mends. Every failure of "What is dangerous" stands here too, under its direction; when
-     it is of a level above the next one, say that it counts for level 2. Add no step that `improve` does not have.
-     At 2 of 2 with nothing of this direction in `yours`: one line, that nothing is left to do here. At 2 of 2 with
-     an entry of this direction in `yours`: never that line. Say that the scanner found no failure and that the
-     level is not proven until the owner has checked what is named, and point to "What only you can check".
+     - its `step` as a numbered list, each address in full with `https://` and nothing touching it. When a step can
+       hurt users or stop something, say so before the list.
+
+   **4. What was checked and holds.** One line for each direction that has passed checks, from the entries of
+   `settled` with the status `pass` (their `direction`, `title` and `note`). Name in a few words what was seen to be
+   in order, three or four things at most for a direction, the weightiest first. Say "was seen", never "is safe".
+   Of a plugin that agents read, here and only here: "nothing dangerous was found", never "safe", and in one
+   sentence what `seen` lists, as what the plugin does that is worth knowing, without places unless the owner asks.
 
    End with one sentence: nothing of this run is kept, the next one reads again and judges the project anew.
 
