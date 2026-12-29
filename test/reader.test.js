@@ -79,6 +79,18 @@ test('the short form names what agents can read, unless they have', (t) => {
   assert.ok(!toRead(...reading(dirs, 'switched-on'), ...reading(dirs, 'switched-on')).includes('ISO-05'));
 });
 
+test('ISO-03: agents read which database a second tree gets, and the owner is not asked', (t) => {
+  const setup = "// git worktree\nconst name = `app-${treeId(root)}`;\nrun(`CREATE DATABASE ${name}`);\n";
+  for (const [files, option, status] of [[{ 'up.mjs': setup }, 'own', 'pass'], [{ 'db.js': "connect('localhost:5432/app');\n" }, 'shared', 'fail']]) {
+    const dirs = world(t, { project: { 'docker-compose.yml': 'services:\n  db:\n    image: postgres:17\n', ...files } });
+    const brief = JSON.parse(cli(dirs, '--brief').stdout);
+    assert.ok(brief.toRead.some((r) => r.id === 'ISO-03'));
+    assert.equal(brief.open.find((r) => r.id === 'ISO-03').question, undefined);
+    const one = ['--reading', `ISO-03=${option}@${check('ISO-03', dirs).evidence}:${Object.keys(files)[0]}:1`];
+    assert.equal(seen(dirs, 'ISO-03', ...one, ...one).status, status);
+  }
+});
+
 test('SEC-16 shows what a plugin runs, and a new version is a new question', (t) => {
   const installed = (version) => ({ version: 2, plugins: { 'a@b': [{ installPath: join(dirs.home, 'copy'), version }] } });
   const dirs = world(t, { home: { '.claude/settings.json': { enabledPlugins: { 'a@b': true } }, 'copy/hooks/hooks.json': { hooks: { SessionStart: [] } }, 'copy/.mcp.json': { mcpServers: { db: {} } }, '.claude/plugins/installed_plugins.json': {} } });

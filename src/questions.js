@@ -43,8 +43,9 @@ export const QUESTIONS = {
     options: [choice('stops', 'pass', 'It stops with an error, and I can give it another port'), choice('moves', 'fail', 'It takes another port by itself, or cannot be changed')],
   },
   'ISO-03': {
+    read: 'Find what prepares a second working tree (git worktree) and follow it to the database that the project then uses there: the name of the database, its container and volume, or its port, and the address that is written into the env file of that tree. The pass needs both: something of these is made from the tree itself, such as its folder or branch, and the project in that tree is pointed at it by the preparation, not by hand. It is shared when the preparation copies or links the address of the main tree unchanged, or when the address is fixed in the code. When nothing prepares a tree and no address is fixed in the code, the answer is not-shown.',
     text: 'Which database does a second working tree of this project use?',
-    options: [choice('own', 'pass', 'Its own'), choice('shared', 'fail', 'The same one'), choice('one-tree', 'none', 'Only one working tree and one agent are ever used')],
+    options: [choice('own', 'pass', 'Its own'), choice('shared', 'fail', 'The same one')],
   },
   'ISO-05': {
     read: 'Find every place that starts a repeated job: a schedule library, a queue, an endless timer on the server. For each one, follow the condition down to the variable that decides, and to its default. The pass needs all of them to stay off when nothing is set.',

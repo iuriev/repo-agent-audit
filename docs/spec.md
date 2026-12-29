@@ -100,7 +100,7 @@ evidence of a setting.
 - What agents can read is not asked of the owner in the plugin (owner's decision, 2026-12-28): a word is no proof
   of what code does. When the two differ, a third agent reads; when no two agree, the check stays "not checked" and
   the report names the places they gave. The scanner alone, run by hand, still takes `--answer` for these.
-- Agents read only for checks that code can settle: SEC-16, ISO-02, ISO-05, PIPE-01, PIPE-02, DEL-01. Whether a backup
+- Agents read only for checks that code can settle: SEC-16, ISO-02, ISO-03, ISO-05, PIPE-01, PIPE-02, DEL-01. Whether a backup
   was restored is not in the code.
 - For SEC-16 they read the installed plugins, which they see only by asking for them. They also name what is worth
   knowing and no failure, from a fixed list: that something is sent out, that a program runs at every message. A pass
@@ -246,7 +246,8 @@ Counts and dates are a separate `detail` of a finding. An answer does not depend
 | ISO-05 | background jobs run unless somebody switches them off | S+Q | 2 |
 
 A script that prepares working trees is not proof that each gets its own database, so ISO-03 passes only after two
-real trees were compared (`--machine`). Values are compared in memory, only the variable names are shown.
+real trees were compared (`--machine`), or after two agents followed that script to the database it makes. The owner is
+not asked (owner's decision, 2026-12-29). Values are compared in memory, only the variable names are shown.
 Files that git ignores are left out, except env files and the local Claude Code settings: sandboxes and build
 output are copies of the project. ISO-01 cannot see a command an agent types by itself.
 A name looked up inside a container (`docker exec`, `docker compose exec`, `podman exec`, `kubectl exec`) matches only
