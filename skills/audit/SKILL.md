@@ -62,6 +62,8 @@ only what they can answer at once or after a look at one page.
    the same text: `question`, `options`, `lookFor`, `traits` when there are any, `note` and `start`. Do not tell either
    what the owner or the other agent said. Each sends back an option and a place.
    - Both name the same option: add one `--reading ID=OPTION@EVIDENCE:FILE:LINE` for each agent to your list.
+     For SEC-16 do so also when they name different places: the scanner compares them. Far apart, they are no failure
+     but an entry "not checked" with `apart`: the places, each seen by one agent.
    - `TRAIT` lines of either: add `--trait ID=TRAIT:FILE:LINE` for each.
    - Both say `not-shown`: add nothing and start no third agent. A third one could agree with nobody.
    - They name different options, or only one says `not-shown`: start the same agent a third time, with the same
@@ -147,6 +149,8 @@ only what they can answer at once or after a look at one page.
    is for and what to do with it, from `detail`. Do not advise to replace a key of production only because a local
    one has the same name: it may be another value, and replacing it can sign every user out.
    Say what the scanner saw, what agents read in the code (`reading`, with the places), and what the owner said.
+   For what agents read, `quotes` has the lines themselves: quote the line and say in plain words what is risky in it.
+   Never tell the owner only to go and read it.
    Call something proven only when `found` says it. What `detail` calls "not counted" is never listed as a danger.
    Say who deploys as `note` says it: a hosting service that builds on a push is not "CI".
    Add no step that neither `improve` nor the failure itself has. When there is no failure at all, say so in one line.
@@ -158,6 +162,9 @@ only what they can answer at once or after a look at one page.
      the step that settles it, from `question.step`, otherwise from `note` and `next`. Never write that it is fine,
      and never tell the owner to find out where a key comes from: say where and when it was seen, what `detail`
      advises, and that no more is known. Of plugins that agents could not settle, name the places they gave.
+     An entry with `apart`: for each place quote its line, say in one sentence what may be risky in it and what to
+     change, and that one agent of two saw it. Call it a thing to look at, never a failure. `seen` there is what is
+     only worth knowing: one short sentence for all of it.
    - **Only you can see it**: the entries of `yours`. For each:
      - a heading that is a question to the owner, never a statement that reads like a fact: "Was a rollback ever
        tried?", not "A rollback was tried";

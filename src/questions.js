@@ -24,18 +24,20 @@ export const QUESTIONS = {
     options: [choice('done', 'pass', 'All are switched off or gone'), choice('open', 'fail', 'At least one still works, and I leave it')],
   },
   'SEC-16': {
+    // The plugins and skills are many: two agents that name different places did not see the same thing.
+    onePlace: true,
     ask: 'Does one of these plugins or skills do something dangerous?',
-    read: 'Read every program that these plugins and skills start: hooks/hooks.json and the scripts it names, .mcp.json, scripts inside skills. Files of a plugin are listed with part "plugin:". Then the texts that a hook adds to a session. Dangerous is: sending the text of the owner, files or keys anywhere that the plugin does not openly need; reading key files; downloading a program, or a new version of itself, and running it without asking; hiding what it does; telling the agent to skip permissions, weaken checks or keep something from the owner. Normal and not dangerous: adding a hint to the session, calling the service that the plugin is for. Follow each value: where does the text of a message go? A search query that the agent writes is not a message of the owner. When text is given to a program whose code is not here, say so with the trait hands-over.',
+    read: 'Read every program that these plugins and skills start: hooks/hooks.json and the scripts it names, .mcp.json, scripts inside skills. Files of a plugin are listed with part "plugin:". Then the texts that a hook adds to a session. Dangerous is: sending the text of the owner, files or keys anywhere that the plugin does not openly need; reading key files; downloading a program from a bare address and running it (curl into a shell), or running a package that has nothing to do with what the plugin or skill says it is for; hiding what it does; telling the agent to skip permissions, switch off the sandbox, weaken checks or keep something from the owner. Normal and not dangerous: adding a hint to the session, calling the service that the plugin is for, running its own openly named package from the package registry, also with npx -y and @latest: name that with the trait installs. PLACE for danger is the line that does it. What cannot be told from the code is not-shown and never dangerous. Follow each value: where does the text of a message go? A search query that the agent writes is not a message of the owner. When text is given to a program whose code is not here, say so with the trait hands-over.',
     traits: {
       'every-message': 'runs at every message of the owner',
       'hands-over': 'passes text from the session, such as a search query, to a program whose code could not be read',
       'sends-out': 'sends something over the network',
       'reads-outside': 'reads files outside the project',
-      'installs': 'downloads or installs a program',
+      'installs': 'downloads or installs a program, such as the newest version of a package',
       'instructs': 'adds instructions for the agent to every session',
     },
     text: 'Agents could not settle this by reading. Does one of these plugins or skills do something that you would not allow?',
-    options: [choice('harmless', 'pass', 'No, I know what they run'), choice('dangerous', 'fail', 'Yes, or nobody can tell')],
+    options: [choice('harmless', 'pass', 'No, I know what they run'), choice('dangerous', 'fail', 'Yes, at least one does')],
   },
   'ISO-02': {
     read: 'Find where each development server gets its port. Is it fixed in the code or read from a variable, and does the server stop or move to another port when it is busy? Vite, for example, moves unless strictPort is true.',

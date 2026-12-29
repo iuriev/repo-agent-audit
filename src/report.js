@@ -36,8 +36,8 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     afterMending: mended(results).all,
     legend: { howToRead: HOW_TO_READ, directions: LEGEND },
     yours: results.filter((r) => r.status === 'yours to check').map(({ id, direction, title, why, found, note, detail, step }) => ({ id, direction, title, why, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, step })),
-    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead }) => ({
-      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading,
+    open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead, apart, seen }) => ({
+      id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, levelIfMendedAlone: status === 'fail' ? mended(results).alone({ id, direction }) : undefined, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading, apart, seen,
     })),
     settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: note ?? undefined } : {}) })),
     canTry: results.flatMap((r) => r.canTry),
@@ -68,6 +68,7 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
   const said = (r) => {
     if (r.reading) {
       lines.push(`    ${readBy(r)}`);
+      if (r.status === 'fail') list(r.reading.quotes);
       list(r.reading.seen);
     }
     if (r.owner) lines.push(`    Said by the owner: ${r.owner.text}`);
@@ -92,6 +93,7 @@ export function toText({ levels, results, looked, behind, tried }, shown = 12) {
     list(r.found);
     list(r.detail);
     said(r);
+    if (r.apart) list([...r.apart.map(({ place, quote }) => `${place}  ${quote}`), ...r.seen]);
     if (r.misfit) lines.push('    The answer given was about something else. Take the code after @ from this report.');
     // Without the plugin no agent has read anything yet, so the text must not say that they failed.
     if (r.question?.text) lines.push(`    ${r.toRead && r.question.ask ? `${r.question.ask} Agents can read this for you: /repo-agent-audit:audit in Claude Code.` : r.question.text}`);

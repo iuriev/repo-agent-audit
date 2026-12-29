@@ -71,7 +71,7 @@ function readingOf(id, record, evidence, reader) {
     return null;
   }
   if (places.some((place) => place.line === null)) return null;
-  return { means: option.means, shown: { answer: option.id, text: option.text, places: places.map((p) => outgoing(`${p.file}:${p.line}`)), seen: seenBy(id, record, reader) } };
+  return { means: option.means, shown: { answer: option.id, text: option.text, places: places.map((p) => outgoing(`${p.file}:${p.line}`)), quotes: places.map((p) => outgoing(reader().quote(p.file, p.line))), seen: seenBy(id, record, reader) } };
 }
 
 /** Adds what the owner said in this run. An answer fills a gap; it never turns a failure into a pass. */
@@ -88,6 +88,11 @@ function withOwner(result, given, reader) {
   const traits = toRead && QUESTIONS[result.id].traits ? Object.keys(QUESTIONS[result.id].traits) : undefined;
   // An answer or a reading with the code of another finding is not used, and the report says so.
   if (!chosen && !reading) return { ...result, evidence, question, toRead, traits, misfit: Boolean(record || read) };
+  // Each of these was seen by one agent only. That is worth a look, and no proof of a failure.
+  if (reading?.means === 'fail' && QUESTIONS[result.id].onePlace && !read.together) {
+    const apart = reading.shown.places.map((place, i) => ({ place, quote: reading.shown.quotes[i] }));
+    return { ...result, status: 'not checked', note: 'Agents named different places, each seen by one of them only. Look at these lines.', evidence, apart, seen: reading.shown.seen, misfit: false };
+  }
   // The worse of the two counts: neither a word nor a reading can hide what the other one saw.
   const means = [chosen?.means, reading?.means];
   const status = STATUS[means.includes('fail') ? 'fail' : reading?.means ?? chosen.means];

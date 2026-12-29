@@ -102,6 +102,11 @@ export class Reader {
     return { file, line, hash: digest(lines.slice(Math.max(0, line - 2), line + 1)) };
   }
 
+  /** The line as an agent may see it: one that may hold a key stays hidden. */
+  quote(file, line) {
+    return this.#show((this.#lines(file)?.[line - 1] ?? '').trim());
+  }
+
   /** Where the cited lines are now, or null when they changed. */
   find({ file, line, hash }) {
     const lines = this.#lines(file);

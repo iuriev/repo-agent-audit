@@ -105,6 +105,11 @@ evidence of a setting.
 - For SEC-16 they read the installed plugins, which they see only by asking for them. They also name what is worth
   knowing and no failure, from a fixed list: that something is sent out, that a program runs at every message. A pass
   means that nothing dangerous was found, not that there is nothing.
+- SEC-16 fails only when both agents name the same place (one file, at most 10 lines apart): the plugins are many, and
+  two dangers seen by one agent each are not agreement. Places apart leave it "not checked" and are shown, each with
+  its line. What cannot be told is `not-shown`, never "dangerous". A skill that runs its own package from the registry,
+  also `npx -y name@latest`, is worth knowing and no failure (owner's decision, 2026-12-29).
+- The report quotes the line that a reading rests on, as the reader shows it: one that may hold a key stays hidden.
 - **Only easy questions** (approved after the owner's trials, 2026-12-25). What the scanner and the reading agents cannot
   see is asked, but only if the owner can answer at once or after a look at one page. SEC-09 and SEC-13 would need a
   good memory, so they are never asked. "I do not know" is a good answer: the report then names the step that makes it

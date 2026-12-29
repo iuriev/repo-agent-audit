@@ -13,6 +13,9 @@ const READING = /^([A-Z]+-\d{2})=([a-z-]+)@([0-9a-f]{8}):(.{1,300}):(\d{1,7})$/;
 
 const TRAIT = /^([A-Z]+-\d{2})=([a-z-]+):(.{1,300}):(\d{1,7})$/;
 
+/** Two agents that name lines this close speak of the same thing. */
+const NEAR = 10;
+
 /**
  * What the reading agents found, one text for each agent. Null unless every question has two agents or more that
  * agree, and every place can be cited: what only one of them saw stays "not checked".
@@ -23,9 +26,10 @@ export function parseReadings(texts, reader, traits = []) {
     const [, id, option, evidence, file, line] = READING.exec(text) ?? [];
     const place = id && Object.hasOwn(QUESTIONS, id) && QUESTIONS[id].read && QUESTIONS[id].options.some((o) => o.id === option) ? reader.cite(file, Number(line)) : null;
     if (!place) return null;
-    const reading = readings.get(id) ?? { id, option, evidence, agents: 0, places: [] };
+    const reading = readings.get(id) ?? { id, option, evidence, agents: 0, together: false, places: [] };
     if (reading.option !== option || reading.evidence !== evidence) return null;
     reading.agents += 1;
+    reading.together ||= reading.places.some((p) => p.file === file && Math.abs(p.line - place.line) <= NEAR);
     if (!reading.places.some((p) => p.file === file && p.line === place.line)) reading.places.push(place);
     readings.set(id, reading);
   }
@@ -34,7 +38,8 @@ export function parseReadings(texts, reader, traits = []) {
     const place = readings.has(id) && Object.hasOwn(QUESTIONS[id].traits ?? {}, what) ? reader.cite(file, Number(line)) : null;
     if (!place) return null;
     // A text of instructions runs nothing: what it says of the network or of files is no trait of a program.
-    if (/\.(?:md|mdx|txt|rst)$/i.test(file)) continue;
+    // A command that installs something is one that the agent will run, so that one stays.
+    if (what !== 'installs' && /\.(?:md|mdx|txt|rst)$/i.test(file)) continue;
     const reading = readings.get(id);
     reading.traits = [...(reading.traits ?? []).filter((t) => t.what !== what || t.file !== file || t.line !== place.line), { what, ...place }];
   }
