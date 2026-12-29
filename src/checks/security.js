@@ -268,8 +268,7 @@ export const security = [
     why: 'An app with write access is another way to production, and no program on this machine can see it.',
     next: 'Open https://github.com/settings/installations and take this repository out of every app that does not need it.',
     run({ repository }) {
-      const pages = [repository && `the apps that reach this repository are listed at https://github.com/${repository}/settings/installations`, 'every app of your account is listed at https://github.com/settings/installations'].filter(Boolean);
-      return yours('Which apps may write is shown only on the website of GitHub: no token on this machine is told.', repository ? [repository] : [], `Open the page: ${pages.join(', and ')} . Press Configure next to each app. Under Permissions, "Read and write access to code" means that the app can change code. Take this repository away from an app that writes and that you do not need.`);
+      return yours('Which apps may write is shown only on the website of GitHub: no token on this machine is told.', repository ? [repository] : [], `1. Open ${repository ? `https://github.com/${repository}/settings/installations` : 'https://github.com/settings/installations'} : it lists the apps that reach this repository. 2. Press "Configure" next to each: under "Permissions", "Read and write access to code" means that the app can change code. 3. Take the repository away from an app that writes and that you do not need.`);
     },
   },
   {
@@ -491,8 +490,8 @@ export const security = [
     id: 'SEC-18',
     level: 1,
     title: 'Permission questions are not switched off',
-    why: 'Without questions, one wrong or planted command runs at once.',
-    next: 'Use this mode only in a container without keys.',
+    why: 'In the mode "bypass permissions" Claude Code runs every command at once and never asks you. One wrong or planted command then deletes, sends or deploys before you see it.',
+    next: 'Do not start Claude Code with --dangerously-skip-permissions and do not choose the mode "bypass permissions" on this machine: it holds keys. Use the usual mode or "auto", which stop a dangerous command. If you need the mode, use it only inside a container that holds no keys.',
     run(facts) {
       const found = [
         // From project files this mode has no effect (code.claude.com/docs/en/settings, 2026-12-24).
@@ -503,7 +502,7 @@ export const security = [
       ];
       const sessions = facts.machine?.traces.sessions;
       const seen = sessions?.withoutQuestions > 0 && !facts.machine.container;
-      if (seen) found.push('the session logs of this project  sessions ran without questions');
+      if (seen) found.push('the session logs of this project  sessions ran in the mode "bypass permissions", where no command waits for your yes');
       const elsewhere = ownRuns(facts).some((run) => run.withoutQuestions) ? [OF_THE_MACHINE] : [];
       if (found.length > 0) return withDetail(fail(found), [...(seen ? [`${ofSessions(sessions.withoutQuestions, sessions)}${when(sessions.withoutQuestionsLast)}`] : []), ...elsewhere]);
       // That the warning of this mode was accepted once is a trace of the past, not a habit: the logs show the habit.

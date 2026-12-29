@@ -137,7 +137,31 @@ export function hostingBuilds(root, home) {
   }
   // A check of another program that ended red on the very commit that the hosting service built: it did not wait.
   const red = [...new Set(answer.body.check_runs.filter((run) => !HOSTING_APPS[run?.app?.slug] && run?.conclusion === 'failure' && /^[\w .:/()-]{1,60}$/.test(run.name ?? '')).map((run) => run.name))].sort();
-  return [...seen.values()].map((build) => ({ ...build, red: build.ended === 'built' ? red : [] }));
+  const builds = [...seen.values()].map((build) => ({ ...build, red: build.ended === 'built' ? red : [] }));
+  return builds.map((build) => ({ ...build, history: builds.length > 0 ? historyOf(home, repository, branch, build.service) : null }));
+}
+
+/** How many commits are looked at: enough to tell a habit from one bad day, few enough to stay quick. */
+const HISTORY = 12;
+
+/**
+ * Reads only. Of the latest commits of the branch that the hosting service built: on how many did a check of
+ * another program end red. One commit can be chance; this shows whether the service waits at all.
+ */
+function historyOf(home, repository, branch, service) {
+  const commits = ask(home, `repos/${repository}/commits?sha=${encodeURIComponent(branch)}&per_page=${HISTORY}`);
+  if (commits.failed || !Array.isArray(commits.body)) return null;
+  let built = 0;
+  const onRed = [];
+  for (const sha of commits.body.map((c) => c?.sha).filter((s) => /^[0-9a-f]{40}$/.test(s ?? ''))) {
+    const runs = ask(home, `repos/${repository}/commits/${sha}/check-runs?per_page=100`);
+    if (runs.failed || !Array.isArray(runs.body?.check_runs)) return null;
+    if (!runs.body.check_runs.some((run) => HOSTING_APPS[run?.app?.slug] === service && run.conclusion === 'success')) continue;
+    built += 1;
+    const red = [...new Set(runs.body.check_runs.filter((run) => !HOSTING_APPS[run?.app?.slug] && run?.conclusion === 'failure' && /^[\w .:/()-]{1,60}$/.test(run.name ?? '')).map((run) => run.name))].sort();
+    if (red.length > 0) onRed.push({ commit: sha.slice(0, 7), red });
+  }
+  return { built, onRed };
 }
 
 /**

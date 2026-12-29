@@ -57,11 +57,20 @@ const pipeline = [
       const text = (d) => `${at(d)}  job ${d.name}: ${d.evenIfRed ? 'starts although the checks are red' : `does not wait for ${d.missing.map((kind) => NAMES[kind]).join(', ')}`}`;
       const sure = bad.filter((d) => !d.opaque);
       // Seen on GitHub: the hosting service built a commit on which a check was red. It deploys without waiting.
-      const hosted = (facts.hostingBuilds ?? []).filter((b) => b.red.length > 0).map((b) => `${b.service} built commit ${b.commit} of ${b.branch}  although ${b.red.length === 1 ? 'the check' : 'the checks'} ${b.red.join(', ')} ended red`);
-      if (sure.length + hosted.length > 0) return withDetail(fail([...sure.map(text), ...hosted]), hosted.length > 0 ? ['A hosting service that builds on every push does not wait for GitHub Actions. Let it deploy only a branch that checks protect, or deploy from the workflow after the checks.'] : []);
+      // The latest commits tell a habit from one bad day; without them only the newest commit is known.
+      const builds = facts.hostingBuilds ?? [];
+      const habit = builds.filter((b) => b.history?.onRed.length > 0);
+      const once = builds.filter((b) => !b.history && b.red.length > 0);
+      const hosted = [
+        ...habit.map((b) => `${b.service} builds ${b.branch}  also when a check ended red`),
+        ...once.map((b) => `${b.service} built commit ${b.commit} of ${b.branch}  although ${b.red.length === 1 ? 'the check' : 'the checks'} ${b.red.join(', ')} ended red`),
+      ];
+      const counted = habit.map((b) => `${b.service}: ${b.history.onRed.length} of the last ${b.history.built} commits that it built had a red check, the latest is ${b.history.onRed[0].commit} (${b.history.onRed[0].red.join(', ')})`);
+      if (sure.length + hosted.length > 0) return withDetail(fail([...sure.map(text), ...hosted]), hosted.length > 0 ? [...counted, 'A hosting service that builds on every push does not wait for GitHub Actions. Let it deploy only a branch that checks protect, or deploy from the workflow after the checks.'] : []);
+      const waited = builds.filter((b) => b.history?.built > 1 && b.history.onRed.length === 0).map((b) => `${b.service}: none of the last ${b.history.built} commits that it built had a red check; that it would wait for one is not proven by this`);
       if (bad.length > 0) return question('These run commands this tool cannot look into. Do they include all the checks?', bad.map(text));
       if (deploys.length > 0) return unread(facts) ?? pass('it is seen that they run, not what they cover');
-      return unread(facts) ?? (otherCi.length > 0 ? question(ONLY_ACTIONS, otherCi) : none('no deploy found in GitHub Actions'));
+      return unread(facts) ?? (otherCi.length > 0 ? question(ONLY_ACTIONS, otherCi) : withDetail(none('no deploy found in GitHub Actions'), waited));
     },
   },
   {
@@ -120,7 +129,7 @@ const pipeline = [
     level: 2,
     title: 'The agent cannot change the checks that judge it',
     why: 'An agent that cannot make a test pass may weaken the test, the hook or the workflow in the same change.',
-    next: 'Let CODEOWNERS name a person for .github, the hooks and the test settings, and require their review.',
+    next: 'Protect the branch on GitHub so that it changes only through a pull request: then no change of .github, the hooks or the test settings arrives without your own click. Where more people work, let CODEOWNERS name who reviews these files.',
     run(facts) {
       const { judges, owners } = facts.pipeline;
       if (judges.length === 0) return unread(facts) ?? none('no workflows and no git hooks');

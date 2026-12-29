@@ -166,6 +166,17 @@ test('DEL-01: a hosting service that built the newest commit is seen on GitHub, 
   // The same answer of GitHub shows that the hosting service did not wait for a check that ended red.
   const red = (name) => one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, name, head_sha: sha, conclusion: 'failure' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'PIPE-01');
   assert.deepEqual([red('build').status, red('build').found], ['fail', ['Cloudflare built commit aaaaaaa of main  although the check build ended red']]);
+  // With the latest commits a habit is told from one bad day: the newest is green here, an older one was red.
+  const other = 'b'.repeat(40);
+  const cloudflare = (head) => ({ app: { slug: 'cloudflare-workers-and-pages' }, head_sha: head, conclusion: 'success' });
+  const actions = (head, conclusion) => ({ app: { slug: 'github-actions' }, name: 'build', head_sha: head, conclusion });
+  const past = one(withGh(t, gh([['owner', true, null]], {
+    ...runs([actions(sha, 'success'), cloudflare(sha)]),
+    'repos/acme/shop/commits?sha=main&per_page=12': JSON.stringify([{ sha }, { sha: other }]),
+    [`repos/acme/shop/commits/${sha}/check-runs?per_page=100`]: JSON.stringify({ check_runs: [actions(sha, 'success'), cloudflare(sha)] }),
+    [`repos/acme/shop/commits/${other}/check-runs?per_page=100`]: JSON.stringify({ check_runs: [actions(other, 'failure'), cloudflare(other)] }),
+  }), project), 'PIPE-01');
+  assert.deepEqual([past.status, past.found, past.detail[0]], ['fail', ['Cloudflare builds main  also when a check ended red'], 'Cloudflare: 1 of the last 2 commits that it built had a red check, the latest is bbbbbbb (build)']);
   assert.notEqual(one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, name: 'build', head_sha: sha, conclusion: 'success' }, { app: { slug: 'cloudflare-workers-and-pages' }, head_sha: sha, conclusion: 'success' }])), project), 'PIPE-01').status, 'fail', 'green checks prove no failure');
   const none = one(withGh(t, gh([['owner', true, null]], runs([{ app: { slug: 'github-actions' }, head_sha: sha, conclusion: 'success' }])), project), 'DEL-01');
   assert.deepEqual([none.status, Boolean(none.question)], ['not checked', true]);

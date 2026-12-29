@@ -26,7 +26,7 @@ export function toBrief({ levels, results, looked, behind, tried }, shown = 12) 
     open: results.filter((r) => !quiet(r) && r.status !== 'yours to check').map(({ id, direction, level, title, why, next, status, found, note, detail, evidence, question, misfit, owner, reading, toRead }) => ({
       id, direction, level, title, status, why, next, found: cut(found), note: note ?? undefined, detail: detail.length > 0 ? cut(detail) : undefined, evidence, question: owner || reading ? undefined : toRead ? unasked(question) : question, misfit: misfit || undefined, owner, reading,
     })),
-    settled: results.filter(quiet).map(({ id, status, owner, reading }) => ({ id, status, owner, reading })),
+    settled: results.filter(quiet).map(({ id, status, owner, reading, direction, title, note }) => ({ id, status, owner, reading, ...(status === 'pass' ? { direction, title, note: note ?? undefined } : {}) })),
     canTry: results.flatMap((r) => r.canTry),
     tried,
     toRead: results.filter((r) => r.toRead).map(({ id, evidence, found, detail, note, question, toRead, traits }) => ({ id, evidence, start: cut([...found, ...detail]), note, question: question.ask ?? question.text, options: question.options, lookFor: toRead, traits })),

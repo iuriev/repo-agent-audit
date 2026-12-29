@@ -62,8 +62,10 @@ It is not a code-quality score. A linter config or a README badge does not raise
    of them is not seen by it. SEC-08 does not apply when the project names no server and no hosting with a
    console, and then names no SSH key of the machine. SEC-18 says when the latest session without questions ended.
    A trait that agents name in a text of instructions (`.md`, `.txt`) is left out: a text runs nothing.
-   PIPE-01 also fails on what GitHub shows: a hosting service built a commit on which a check of another program
-   ended red, so it deploys without waiting.
+   PIPE-01 also fails on what GitHub shows: of the last 12 commits of the default branch that a hosting service
+   built, some had a check of another program that ended red, so it deploys without waiting. The count is detail.
+   The short report names what passed (title and note), so that the plugin can say what a level stands on.
+   The report is written in the owner's language as a native writer would write it, not translated word for word.
    DEL-01 reads on GitHub which hosting service left a check on the newest commit of the default branch: that is
    proof that it builds from git. DEL-02 passes when GitHub saw every rollback workflow end well after a start by
    hand; a rollback that is a script, or the one a hosting service keeps, is yours to check with its command.
